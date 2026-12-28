@@ -7,8 +7,8 @@
 //
 // The spreadsheet lives in the public templates folder of the FetchCat Drive
 // (My Drive > N8N > PUBLIC), is shared "anyone with the link can view", and is
-// reused on later runs (same title, owned by the FetchCat account), so retries
-// never create duplicates. The helper then applies the FetchCat house style
+// reused only after checking template identity and folder placement.
+// The helper then applies the FetchCat house style
 // (scripts/sheet-style.mjs: Start here tab, styled data tabs, real public QA
 // example rows). No private data or emails go into
 // a template.
@@ -68,7 +68,7 @@ export function spreadsheetBody(spec) {
 
 const q = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-export function buildToolWorkflow(spec, credentialId, slug, folderId) {
+export function buildToolWorkflow(spec, credentialId, slug, folderId, linkedId = null) {
   if (!/^[A-Za-z0-9_-]{10,}$/.test(folderId ?? '')) throw new Error('A Drive folder id is required');
   const cred = { googleDriveOAuth2Api: { id: credentialId, name: 'FetchCat Templates - Google Drive' } };
   const http = (id, name, x, y, parameters) => ({
@@ -77,32 +77,60 @@ export function buildToolWorkflow(spec, credentialId, slug, folderId) {
     credentials: cred,
   });
   const json = (expr) => ({ sendBody: true, specifyBody: 'json', jsonBody: expr });
+  const code = (id, name, x, jsCode) => ({
+    id, name, type: 'n8n-nodes-base.code', typeVersion: 2, position: [x, 0], parameters: { jsCode: `const data = $input.first().json;\n${jsCode}` },
+  });
+  const query = `name='${q(spec.title)}' and 'me' in owners and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`;
   const nodes = [
     { id: 't1', name: 'Start', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
     { id: 't2', name: 'Spec', type: 'n8n-nodes-base.code', typeVersion: 2, position: [200, 0], parameters: { jsCode: `return [{ json: ${JSON.stringify({ title: spec.title, body: spreadsheetBody(spec) })} }];` } },
-    // The folder must exist and be visible to the FetchCat account; a wrong id fails here.
-    http('t3', 'Check Folder', 400, 0, { url: `https://www.googleapis.com/drive/v3/files/${folderId}?fields=id,mimeType,trashed` }),
-    { id: 't6', name: 'Folder Id', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [1000, 0], parameters: { assignments: { assignments: [{ id: 'f1', name: 'folderId', value: "={{ $json.mimeType === 'application/vnd.google-apps.folder' && !$json.trashed ? $json.id : '' }}", type: 'string' }] }, options: {} } },
-    // Search by title among the FetchCat account's own sheets anywhere in its
-    // Drive, so a sheet left outside the folder by a failed move is reused.
-    http('t7', 'Find Sheet', 1200, 0, { url: `={{ 'https://www.googleapis.com/drive/v3/files?fields=files(id,name)&q=' + encodeURIComponent("name='" + $('Spec').first().json.title.replace(/'/g, "\\\\'") + "' and 'me' in owners and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false") }}` }),
+    http('t3', 'Check Folder', 400, 0, { url: `https://www.googleapis.com/drive/v3/files/${folderId}?fields=id,mimeType,trashed,ownedByMe` }),
+    code('t6', 'Folder Id', 600, `
+      if (data.id !== ${JSON.stringify(folderId)} || data.mimeType !== 'application/vnd.google-apps.folder'
+          || data.trashed !== false || data.ownedByMe !== true) throw new Error('Invalid template folder');
+      return [{ json: { folderId: data.id } }];
+    `),
+    // Look across Drive to detect a failed earlier move. Never adopt a private
+    // file by its title or assume an incomplete search means the sheet is new.
+    http('t7', 'Find Sheet', 800, 0, { url: `https://www.googleapis.com/drive/v3/files?fields=nextPageToken,incompleteSearch,files(id,name,parents,appProperties)&q=${encodeURIComponent(query)}` }),
+    code('t18', 'Verify Match', 1100, `
+      const { files, nextPageToken, incompleteSearch } = data;
+      if (!Array.isArray(files) || nextPageToken || incompleteSearch || files.length > 1)
+        throw new Error('Incomplete or ambiguous sheet search');
+      const linkedId = ${JSON.stringify(linkedId)};
+      const file = files[0];
+      if (linkedId && file?.id !== linkedId) throw new Error('Linked template sheet missing or changed');
+      if (files.length) {
+        const marker = file?.appProperties?.fetchcatTemplate;
+        if (!file?.id || file.name !== ${JSON.stringify(spec.title)} || file.parents?.length !== 1
+            || file.parents[0] !== ${JSON.stringify(folderId)}
+            || (marker === undefined ? !linkedId : marker !== ${JSON.stringify(slug)}))
+          throw new Error('Sheet title collision. Check the template identity and folder before retrying.');
+      }
+      return [{ json: { files } }];
+    `),
     { id: 't8', name: 'Sheet Exists?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [1400, 0], parameters: { conditions: { options: { caseSensitive: true, typeValidation: 'loose', version: 2 }, combinator: 'and', conditions: [{ id: 'c2', leftValue: '={{ ($json.files || []).length }}', rightValue: 0, operator: { type: 'number', operation: 'gt' } }] }, options: {} } },
     http('t9', 'Create Spreadsheet', 1600, 120, { method: 'POST', url: 'https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId', ...json(`={{ JSON.stringify($('Spec').first().json.body) }}`) }),
     { id: 't11', name: 'Sheet Id', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [2000, 0], parameters: { assignments: { assignments: [{ id: 'g1', name: 'spreadsheetId', value: '={{ $json.spreadsheetId || ($json.files && $json.files[0] && $json.files[0].id) }}', type: 'string' }, { id: 'g2', name: 'created', value: "={{ !$json.files }}", type: 'boolean' }] }, options: {} } },
     http('t10', 'Get Parents', 2200, 0, { url: `={{ 'https://www.googleapis.com/drive/v3/files/' + $json.spreadsheetId + '?fields=id,parents' }}` }),
-    // Put the sheet in the folder using its real parents (no 'root' alias); a
-    // no-op when it is already there, so reruns repair a failed earlier move.
-    http('t12', 'Ensure In Folder', 2400, 0, { method: 'PATCH', url: `={{ (() => { const folder = $('Folder Id').first().json.folderId; const others = ($json.parents || []).filter((p) => p !== folder); return 'https://www.googleapis.com/drive/v3/files/' + $json.id + '?fields=id,parents&addParents=' + folder + (others.length ? '&removeParents=' + others.join(',') : ''); })() }}`, ...json('={{ "{}" }}') }),
-    http('t13', 'Share Anyone Viewer', 2600, 0, { method: 'POST', url: `={{ 'https://www.googleapis.com/drive/v3/files/' + $json.id + '/permissions?fields=id,role,type' }}`, ...json(`={{ JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }) }}`) }),
+    // Mark new sheets and upgrade verified legacy sheets on their next run.
+    http('t12', 'Ensure In Folder', 2400, 0, { method: 'PATCH', url: `={{ (() => { const folder = $('Folder Id').first().json.folderId; const move = $('Sheet Id').first().json.created; const others = ($json.parents || []).filter((p) => p !== folder); return 'https://www.googleapis.com/drive/v3/files/' + $json.id + '?fields=id,parents,appProperties' + (move ? '&addParents=' + folder + (others.length ? '&removeParents=' + others.join(',') : '') : ''); })() }}`, ...json(JSON.stringify({ appProperties: { fetchcatTemplate: slug } })) }),
+    code('t19', 'Verify Placement', 2600, `
+      if (data.id !== $('Sheet Id').first().json.spreadsheetId || data.parents?.length !== 1
+          || data.parents[0] !== ${JSON.stringify(folderId)} || data.appProperties?.fetchcatTemplate !== ${JSON.stringify(slug)})
+        throw new Error('Sheet identity or folder could not be verified after placement');
+      return [{ json: data }];
+    `),
     http('t15', 'Read Sheet Layout', 2800, 0, { url: `={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Sheet Id').first().json.spreadsheetId + '?fields=sheets(properties(sheetId,title,gridProperties),conditionalFormats,basicFilter)' }}` }),
     { id: 't16', name: 'Build House Style', type: 'n8n-nodes-base.code', typeVersion: 2, position: [3000, 0], parameters: { jsCode: houseStyleCode(spec) } },
     http('t17', 'Apply House Style', 3200, 0, { method: 'POST', url: `={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Sheet Id').first().json.spreadsheetId + ':batchUpdate' }}`, ...json('={{ JSON.stringify({ requests: $json.requests }) }}') }),
-    { id: 't14', name: 'Result', type: 'n8n-nodes-base.code', typeVersion: 2, position: [3400, 0], parameters: { jsCode: "const s = $('Sheet Id').first().json;\nconst p = $('Share Anyone Viewer').first().json;\nconst styled = Array.isArray($input.first().json.replies);\nconst placed = $('Ensure In Folder').first().json;\nconst folderId = $('Folder Id').first().json.folderId;\nconst id = s.spreadsheetId;\nreturn [{ json: { fetchcatSheetTemplate: true, spreadsheetId: id, created: s.created, inFolder: (placed.parents || []).includes(folderId), shared: p.type === 'anyone' && p.role === 'reader', styled, folderId, url: `https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, copyUrl: `https://docs.google.com/spreadsheets/d/${id}/copy` } }];" } },
+    http('t13', 'Share Anyone Viewer', 3400, 0, { method: 'POST', url: `={{ 'https://www.googleapis.com/drive/v3/files/' + $('Verify Placement').first().json.id + '/permissions?fields=id,role,type' }}`, ...json(`={{ JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }) }}`) }),
+    { id: 't14', name: 'Result', type: 'n8n-nodes-base.code', typeVersion: 2, position: [3600, 0], parameters: { jsCode: "const s = $('Sheet Id').first().json;\nconst p = $('Share Anyone Viewer').first().json;\nconst styled = Array.isArray($('Apply House Style').first().json.replies);\nconst placed = $('Ensure In Folder').first().json;\nconst folderId = $('Folder Id').first().json.folderId;\nconst id = s.spreadsheetId;\nreturn [{ json: { fetchcatSheetTemplate: true, spreadsheetId: id, created: s.created, inFolder: (placed.parents || []).includes(folderId), shared: p.type === 'anyone' && p.role === 'reader', styled, folderId, url: `https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, copyUrl: `https://docs.google.com/spreadsheets/d/${id}/copy` } }];" } },
   ];
   const c = (from, to, out = 0) => ({ from, to, out });
   const links = [c('Start', 'Spec'), c('Spec', 'Check Folder'), c('Check Folder', 'Folder Id'),
-    c('Folder Id', 'Find Sheet'), c('Find Sheet', 'Sheet Exists?'), c('Sheet Exists?', 'Sheet Id', 0), c('Sheet Exists?', 'Create Spreadsheet', 1), c('Create Spreadsheet', 'Sheet Id'),
-    c('Sheet Id', 'Get Parents'), c('Get Parents', 'Ensure In Folder'), c('Ensure In Folder', 'Share Anyone Viewer'), c('Share Anyone Viewer', 'Read Sheet Layout'), c('Read Sheet Layout', 'Build House Style'), c('Build House Style', 'Apply House Style'), c('Apply House Style', 'Result')];
+    c('Folder Id', 'Find Sheet'), c('Find Sheet', 'Verify Match'), c('Verify Match', 'Sheet Exists?'), c('Sheet Exists?', 'Sheet Id', 0), c('Sheet Exists?', 'Create Spreadsheet', 1), c('Create Spreadsheet', 'Sheet Id'),
+    c('Sheet Id', 'Get Parents'), c('Get Parents', 'Ensure In Folder'), c('Ensure In Folder', 'Verify Placement'), c('Verify Placement', 'Read Sheet Layout'), c('Read Sheet Layout', 'Build House Style'), c('Build House Style', 'Apply House Style'), c('Apply House Style', 'Share Anyone Viewer'), c('Share Anyone Viewer', 'Result')];
   const connections = {};
   for (const { from, to, out } of links) {
     connections[from] ??= { main: [] };
@@ -116,7 +144,7 @@ export function buildToolWorkflow(spec, credentialId, slug, folderId) {
 // since n8n Code nodes cannot import repository files).
 export function houseStyleCode(spec) {
   const source = fs.readFileSync(new URL('./sheet-style.mjs', import.meta.url), 'utf8').replace(/^export /gm, '');
-  return `${source}\nconst spec = ${JSON.stringify(spec)};\nreturn [{ json: { requests: styleRequests(spec, existingFromSpreadsheet($json)) } }];`;
+  return `${source}\nconst spec = ${JSON.stringify(spec)};\nreturn [{ json: { requests: styleRequests(spec, existingFromSpreadsheet($input.first().json)) } }];`;
 }
 
 // Last {"fetchcatSheetTemplate": true, ...} object in the CLI raw output.
@@ -145,7 +173,11 @@ export function main(argv = process.argv.slice(2)) {
   const folderId = process.env.N8N_TEMPLATE_FOLDER_ID;
   if (!credentialId && !dryRun) throw new Error('N8N_TEMPLATE_DRIVE_CREDENTIAL_ID is required (googleDriveOAuth2Api credential signed in as fetchcat@nosova.me); load n8n-destinations.env');
   if (!folderId && !dryRun) throw new Error('N8N_TEMPLATE_FOLDER_ID is required (FetchCat Drive N8N > PUBLIC folder); load n8n-destinations.env');
-  const tool = buildToolWorkflow(spec, credentialId ?? 'DRY_RUN', slug, folderId ?? 'DRY_RUN_FOLDER_ID');
+  const readme = workflowPath(slug, 'README.md');
+  const linkedId = fs.existsSync(readme)
+    ? fs.readFileSync(readme, 'utf8').match(/https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)\/copy/)?.[1]
+    : null;
+  const tool = buildToolWorkflow(spec, credentialId ?? 'DRY_RUN', slug, folderId ?? 'DRY_RUN_FOLDER_ID', linkedId);
   const local = path.join(root, 'dist', 'tools', `sheet-template-${slug}.json`);
   fs.mkdirSync(path.dirname(local), { recursive: true });
   fs.writeFileSync(local, `${JSON.stringify(tool, null, 2)}\n`);

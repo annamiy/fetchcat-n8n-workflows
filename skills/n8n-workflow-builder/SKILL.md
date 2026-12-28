@@ -76,6 +76,9 @@ Researcher `Decision: GO` with slug, title and use case.
    portal strips them), `fixtures/input.json`, `fixtures/expected-output.json`,
    and `assets/workflow-overview.png` and `assets/output-preview.png` (from
    the editor and the QA sheet, with no real identifiers).
+   Add a row to the repository README workflow table linking
+   `[Workflow name](workflows/<slug>/)` with its Actor, integrations and
+   actual release state.
 8. **Checks:** `npm run validate`, then `npm run import -- <slug>` (it stays
    inactive). Attach the `FetchCat QA - *` credentials only in the instance
    copy. Run one credential-free execution to confirm the error is readable.

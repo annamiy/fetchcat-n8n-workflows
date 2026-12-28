@@ -35,13 +35,13 @@ const NUMBER_FORMATS = {
 };
 const RIGHT = new Set(['integer', 'decimal', 'ratio', 'percent']);
 
-function cellValue(value) {
+// Only URLs formatted here should produce formulas. Scraped examples are literal data.
+function cellValue(value, linkLabel) {
   if (value === null || value === undefined || value === '') return {};
+  if (linkLabel) return { userEnteredValue: { formulaValue: linkFormula(value, linkLabel) } };
   if (typeof value === 'number') return { userEnteredValue: { numberValue: value } };
   if (typeof value === 'boolean') return { userEnteredValue: { boolValue: value } };
-  const s = String(value);
-  if (s.startsWith('=')) return { userEnteredValue: { formulaValue: s } };
-  return { userEnteredValue: { stringValue: s } };
+  return { userEnteredValue: { stringValue: String(value) } };
 }
 
 const quote = (s) => String(s).replace(/"/g, '""');
@@ -75,12 +75,13 @@ function startHereRequests(spec) {
   band(s.whatItDoes, { ...fill(PALETTE.white), verticalAlignment: 'TOP', textFormat: text(PALETTE.muted) }, Math.max(60, 20 * Math.ceil(s.whatItDoes.length / 95)));
   spacer();
   band('Setup checklist', { ...fill(PALETTE.ink), textFormat: text(PALETTE.lime, { bold: true, fontSize: 11 }) }, 32);
-  const numbered = [...s.checklist, ...(s.links ?? []).map((l) => linkFormula(l.url, l.label))];
+  const numbered = [...s.checklist, ...(s.links ?? [])];
   numbered.forEach((item, i) => {
-    const isLink = String(item).startsWith('=HYPERLINK');
+    const isLink = i >= s.checklist.length;
+    const value = isLink ? cellValue(item.url, item.label) : cellValue(item);
     const badge = { ...cellValue(i + 1), userEnteredFormat: { ...fill(PALETTE.lime), horizontalAlignment: 'CENTER', borders: thinBottom, textFormat: text(PALETTE.ink, { bold: true, fontSize: 11 }) } };
     const body = { ...fill(PALETTE.white), padding: { left: 8 }, borders: thinBottom, textFormat: text(isLink ? PALETTE.muted : PALETTE.ink, isLink ? { bold: true, underline: true } : {}) };
-    add([badge, { ...cellValue(item), userEnteredFormat: body }, ...Array.from({ length: 4 }, () => ({ userEnteredFormat: body }))], String(item).length > 95 ? 46 : 34, 1);
+    add([badge, { ...value, userEnteredFormat: body }, ...Array.from({ length: 4 }, () => ({ userEnteredFormat: body }))], String(item).length > 95 ? 46 : 34, 1);
   });
   if (s.columnGuide?.length) {
     spacer();
@@ -156,7 +157,7 @@ function dataTabRequests(tab, sheetId, existing) {
   const exampleRows = (tab.exampleRows ?? []).map((row) => tab.headers.map((h, i) => {
     const c = spec(h);
     const v = row[i];
-    return { ...cellValue(c.link && v ? linkFormula(v, c.link) : v), userEnteredFormat: formats[i] };
+    return { ...cellValue(v, c.link), userEnteredFormat: formats[i] };
   }));
   const emptyRows = Array.from({ length: Math.max(0, 30 - exampleRows.length) }, () => formats.map((f) => ({ userEnteredFormat: f })));
   requests.push({ updateCells: { start: { sheetId, rowIndex: 0, columnIndex: 0 }, rows: [header, ...exampleRows, ...emptyRows].map((values) => ({ values })), fields: 'userEnteredValue,userEnteredFormat' } });

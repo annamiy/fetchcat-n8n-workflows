@@ -95,7 +95,12 @@ private data). `node scripts/sheet-template.mjs <slug>`
 creates the sheet in the FetchCat Drive (fetchcat@nosova.me, My Drive > N8N >
 PUBLIC), shares it as "anyone with the link can view", applies the house
 style, and prints `url` and
-`copyUrl`. A rerun reuses the same sheet. The overview sticky note, README and
+`copyUrl`. The helper checks the owned folder and looks for one matching sheet.
+It only reuses a sheet in that folder with this workflow’s marker or, for
+older templates, the exact copy link in the workflow README. A missing
+linked sheet, an ambiguous title or a file outside the folder stops the run.
+Check the original sheet and its location before retrying. Never substitute
+another file just because the title matches. The overview sticky note, README and
 `creator-draft.md` link `copyUrl` ("Make a copy of the sheet template"). Never
 publish a sheet from another Google account.
 

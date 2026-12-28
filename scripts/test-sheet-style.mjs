@@ -28,4 +28,12 @@ assert.ok(first.some((r) => r.updateSheetProperties?.properties.sheetId === 0));
 // Link columns become HYPERLINK cells with a short label.
 const cells = first.find((r) => r.updateCells?.start?.sheetId === 0).updateCells.rows[1].values;
 assert.match(cells[spec.tabs[0].headers.indexOf('Video URL')].userEnteredValue.formulaValue, /^=HYPERLINK\(".+","Watch video"\)$/);
+
+// Text from scraped examples is data, even when it starts with '='.
+const untrusted = structuredClone(spec);
+const col = untrusted.tabs[0].headers.findIndex((h) => !untrusted.tabs[0].columns?.[h]?.link);
+untrusted.tabs[0].exampleRows[0][col] = '=1+2';
+const sample = styleRequests(untrusted, existingFromSpreadsheet({ sheets: [{ properties: { sheetId: 0, title: 'Breakouts' } }] }))
+  .find((r) => r.updateCells?.start?.sheetId === 0).updateCells.rows[1].values[col];
+assert.deepEqual(sample.userEnteredValue, { stringValue: '=1+2' });
 console.log('sheet-style tests passed');
