@@ -111,7 +111,9 @@ function validateApifyNodeTemplate(slug, dir, workflow, metadata, readmeText) {
   }
 }
 
+const catalog = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 for (const slug of workflowSlugs()) {
+  if (!catalog.includes(`](workflows/${slug}/)`)) fail(slug, 'missing link in the repository README workflow table');
   const dir = workflowPath(slug, '');
   const required = [
     'workflow.json',

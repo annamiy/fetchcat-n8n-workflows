@@ -6,15 +6,25 @@ and is designed to fail closed before writing to an external service.
 
 ## Workflows
 
+Choose **Open in n8n** for a listed template, or open a workflow folder for
+its setup guide and download `workflow.json` to import in the n8n editor.
+Connect your own accounts and run manually before turning on a schedule.
+For a workflow without Google Sheets, try [Vinted alerts](workflows/vinted-new-listing-alerts/README.md)
+or [YouTube research in Notion](workflows/youtube-research-brief-to-notion/README.md).
+
 | Workflow | Actor | Destinations | State |
 | --- | --- | --- | --- |
-| [LinkedIn Job Match Digest](workflows/linkedin-job-match-digest/) | `fetch_cat/linkedin-jobs-scraper` | Google Sheets, Slack | QA passed |
-| [Pinterest Content Opportunity Research](workflows/pinterest-content-opportunity-research/) | `fetch_cat/pinterest-search-scraper` | OpenAI, Google Sheets | QA passed |
+| [GitHub Dependency Risk Alerts](workflows/github-dependency-issue-risk-alerts/) | `fetch_cat/github-issues-pull-requests-scraper` | OpenAI, Google Sheets, Slack | [Open in n8n](https://n8n.io/workflows/22767) |
+| [Telegram Channel Intelligence Monitor](workflows/telegram-channel-intelligence-monitor/) | `fetch_cat/telegram-channel-posts-scraper` | OpenAI, Google Sheets, Telegram, n8n Data Tables | [Open in n8n](https://n8n.io/workflows/17734) |
+| [Telegram Channel Posts to Google Sheets](workflows/telegram-channel-posts-to-google-sheets/) | `fetch_cat/telegram-channel-posts-scraper` | Google Sheets | [Open in n8n](https://n8n.io/workflows/17733) |
+| [YouTube Niche Breakout Finder](workflows/youtube-niche-breakout-finder/) | `fetch_cat/youtube-search-results-scraper` | OpenAI, Google Sheets, Slack | [Open in n8n](https://n8n.io/workflows/22766) |
+| [LinkedIn Job Match Digest](workflows/linkedin-job-match-digest/) | `fetch_cat/linkedin-jobs-scraper` | Google Sheets, Slack | [Open in n8n](https://n8n.io/workflows/17019) |
+| [Pinterest Content Opportunity Research](workflows/pinterest-content-opportunity-research/) | `fetch_cat/pinterest-search-scraper` | OpenAI, Google Sheets | [Open in n8n](https://n8n.io/workflows/17127) |
 | [YouTube Research Brief to Notion](workflows/youtube-research-brief-to-notion/) | `fetch_cat/youtube-transcript-scraper` | Notion | QA passed |
 | [Reddit Buying-Intent Alerts](workflows/reddit-buying-intent-alerts/) | `fetch_cat/reddit-scraper` | Telegram | QA passed |
-| [Vinted New-Listing Alerts](workflows/vinted-new-listing-alerts/) | `fetch_cat/vinted-search-scraper` | Telegram | QA passed |
-| [TikTok Profiles to Google Sheets](workflows/tiktok-profiles-to-google-sheets/) | `fetch_cat/tiktok-profile-scraper` | Google Sheets | QA passed |
-| [TikTok Creator Growth Monitor](workflows/tiktok-creator-growth-monitor/) | `fetch_cat/tiktok-profile-scraper` | Google Sheets, Telegram | QA passed |
+| [Vinted New-Listing Alerts](workflows/vinted-new-listing-alerts/) | `fetch_cat/vinted-search-scraper` | Telegram | [Open in n8n](https://n8n.io/workflows/17289) |
+| [TikTok Profiles to Google Sheets](workflows/tiktok-profiles-to-google-sheets/) | `fetch_cat/tiktok-profile-scraper` | Google Sheets | [Open in n8n](https://n8n.io/workflows/17676) |
+| [TikTok Creator Growth Monitor](workflows/tiktok-creator-growth-monitor/) | `fetch_cat/tiktok-profile-scraper` | Google Sheets, Telegram | [Open in n8n](https://n8n.io/workflows/17718) |
 | [Private Workflow Error Alerts](workflows/shared-error-notifications/) | Companion workflow | Telegram | QA passed |
 | [Google Maps Lead Enrichment](workflows/google-maps-lead-enrichment/) | `fetch_cat/google-maps-places-scraper`, `fetch_cat/website-contact-finder` | Google Sheets, Slack | QA passed |
 | [TikTok Viral Content Opportunities](workflows/tiktok-viral-content-opportunities/) | `fetch_cat/tiktok-trends-scraper` | OpenAI, Google Sheets, Telegram | QA passed |
@@ -52,14 +62,13 @@ workflow export.
 npm run build
 npm run validate
 npm run import -- linkedin-job-match-digest
-npm run execute -- linkedin-job-match-digest
 npm run export -- linkedin-job-match-digest
 npm run sanitize -- exported-workflow.json clean-workflow.json
 npm run package -- linkedin-job-match-digest
 ```
 
-The import and export commands use the supported n8n CLI inside the
-container named by `N8N_CONTAINER` (default: `fetchcat-n8n`). The execute command
+The import, export and execute scripts are for the FetchCat QA server.
+They use its restricted `fetchcat-n8n-cli` wrapper. The execute command
 resolves the imported workflow by its exact public title. n8n 2.26.8 disables
 Data Table nodes in standalone CLI executions, so ledger-backed workflows must
 be executed through the private server editor or a controlled inactive QA
