@@ -1,0 +1,15 @@
+{
+  "assertions": [
+    {
+      "field": "formatRows",
+      "value": [
+        "| Reels | 2 | 24 |",
+        "| Carousels | 1 | Unavailable |"
+      ]
+    },
+    {
+      "field": "profileCount",
+      "value": 2
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "name": "Compare AliExpress offers by price plus shipping with Apify and Slack",
+  "nodes": [
+    {
+      "id": "88000002-0000-4000-8000-000000000001",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000002",
+      "name": "1. Configure Research",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "query",
+              "name": "query",
+              "value": "usb c cable",
+              "type": "string"
+            },
+            {
+              "id": "shipToCountry",
+              "name": "shipToCountry",
+              "value": "US",
+              "type": "string"
+            },
+            {
+              "id": "maxItems",
+              "name": "maxItems",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "maxCostUsd",
+              "name": "maxCostUsd",
+              "value": 0.25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000003",
+      "name": "Validate research settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function limits(value) {\n  const maxItems = Number(value.maxItems);\n  const maxCostUsd = Number(value.maxCostUsd);\n  if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10) throw new Error('Choose a result limit from 1 to 10.');\n  if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0 || maxCostUsd > 1) throw new Error('Choose an Apify cost cap greater than $0 and at most $1.');\n  return { maxItems, maxCostUsd };\n}\nreturn (function aliexpressInput() {\n  const settings = $input.first().json;\n  const { maxItems, maxCostUsd } = limits(settings);\n  const query = String(settings.query ?? '').trim();\n  const shipToCountry = String(settings.shipToCountry ?? '').trim().toUpperCase();\n  if (!query || query.length > 100) throw new Error('Enter a product keyword of 1 to 100 characters.');\n  if (!/^[A-Z]{2}$/.test(shipToCountry)) throw new Error('Enter a two-letter shipping destination such as US.');\n  return [{ json: { maxCostUsd, actorInput: { query, shipToCountry, currency: 'USD', maxItems } } }];\n})();"
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000004",
+      "name": "Collect Public Results with Apify",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "resource": "Actors",
+        "operation": "Run actor and get dataset",
+        "actorSource": "store",
+        "actorId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "b6SKra7F33G1lWdE0"
+        },
+        "actorInputMode": "json",
+        "customBody": "={{ JSON.stringify($json.actorInput) }}",
+        "maxTotalChargeUsd": "={{ $json.maxCostUsd }}",
+        "timeout": 240,
+        "authentication": "apifyApi"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000005",
+      "name": "Rank Offers with Known Shipping",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return (function buildPriceDigest() {\n  const { actorInput } = $('Validate research settings').first().json;\n  const offers = new Map();\n  const unknown = new Set();\n  const slack = (value) => String(value).replace(/[\\r\\n]/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');\n  for (const { json: offer } of $input.all()) {\n    if (!offer.productId || !offer.title || !/^https:\\/\\/(?:[a-z0-9-]+\\.)*aliexpress\\.com\\/item\\/[0-9]+\\.html(?:[?#][^\\s]*)?$/i.test(offer.productUrl ?? '')) continue;\n    const delivery = typeof offer.shippingPrice === 'string' ? offer.shippingPrice.trim() : '';\n    const dollars = delivery.match(/^(?:US\\s*\\$|USD\\s*)\\s*(\\d+(?:\\.\\d{1,2})?)$/i)?.[1];\n    const shipping = /^free shipping$/i.test(delivery) ? 0 : dollars !== undefined ? Number(dollars) : null;\n    if (offer.currency !== 'USD' || !Number.isFinite(offer.price) || offer.price <= 0 || shipping === null) {\n      unknown.add(offer.productId);\n      continue;\n    }\n    const total = Math.round(100 * offer.price) + Math.round(100 * shipping);\n    const previous = offers.get(offer.productId);\n    if (!previous || total < previous.total) offers.set(offer.productId, { ...offer, total, shipping });\n  }\n  const lines = [...offers.values()].sort((a, b) => a.total - b.total || a.productId.localeCompare(b.productId)).slice(0, 5)\n    .map((offer) => `• ${slack(offer.title.slice(0, 160))} — $${(offer.total / 100).toFixed(2)} (shipping $${offer.shipping.toFixed(2)})\\n  ${slack(offer.productUrl.split(/[?#]/)[0])}`);\n  const unknownCount = [...unknown].filter((id) => !offers.has(id)).length;\n  return [{ json: {\n    comparableOffers: offers.size, unknownOffers: unknownCount,\n    digest: [\n      `AliExpress comparison for “${slack(actorInput.query)}” · delivery to ${actorInput.shipToCountry}`,\n      ...(lines.length ? lines : ['No offers had comparable USD prices and explicit shipping in this sample.']),\n      `${unknownCount} distinct offers lacked a comparable price or shipping amount. Taxes, duties and checkout promotions are excluded.`\n    ].join('\\n')\n  } }];\n})();"
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000006",
+      "name": "Post One Price Comparison to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "C0000000000"
+        },
+        "messageType": "text",
+        "text": "={{ $json.digest }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false,
+          "unfurl_media": false
+        }
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000020",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -260
+      ],
+      "parameters": {
+        "width": 480,
+        "height": 850,
+        "content": "## Compare AliExpress offers by price plus shipping with Apify and Slack\n\nCompare a small batch of AliExpress listings for one shipping destination by product price plus explicitly stated shipping.\n\n### How it works\n\nRanks up to five distinct offers in a single Slack message. It separates listings with unknown costs, keeps source links, and shows when no offers could be compared.\nThe manual trigger starts one bounded Apify run. The Apify node waits for a successful run before passing its dataset to the report. An Actor error stops the workflow.\n\n### Setup\n\n1. Import the JSON into n8n and install the verified Apify node if prompted.\n2. Add [aliexpress-products-scraper](https://apify.com/fetch_cat/aliexpress-products-scraper) to your Apify account and select your Apify credential.\n3. Open **1. Configure Research**. Set a product keyword, shipping country, result limit and Apify cost cap. Connect Slack and choose a private test channel before your first run.\n\n### Good to know\n\nThe estimated total excludes tax, duties and checkout promotions. An explicit free-shipping label is treated as zero. Check the listing before making a purchase.\nThe workflow starts only when run manually. Apify charges apply subject to the configured per-run cap.",
+        "color": 1
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000021",
+      "name": "Set Up Research",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -220
+      ],
+      "parameters": {
+        "width": 672,
+        "height": 400,
+        "content": "## Set up the search\n\nUse the numbered settings node. Validation stops incorrect input before Apify starts.",
+        "color": 7
+      }
+    },
+    {
+      "id": "88000002-0000-4000-8000-000000000022",
+      "name": "Collect and Prepare Results",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -220
+      ],
+      "parameters": {
+        "width": 672,
+        "height": 400,
+        "content": "## Collect and prepare results\n\nWait for the Actor dataset and produce the report from available fields.",
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "1. Configure Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Configure Research": {
+      "main": [
+        [
+          {
+            "node": "Validate research settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate research settings": {
+      "main": [
+        [
+          {
+            "node": "Collect Public Results with Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Public Results with Apify": {
+      "main": [
+        [
+          {
+            "node": "Rank Offers with Known Shipping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rank Offers with Known Shipping": {
+      "main": [
+        [
+          {
+            "node": "Post One Price Comparison to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon"
+  }
+}

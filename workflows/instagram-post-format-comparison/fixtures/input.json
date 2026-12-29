@@ -1,0 +1,49 @@
+{
+  "description": "Synthetic rows based on the saved Instagram 0.1.94 output shape. Includes a profile row, duplicate and pinned posts, and unknown likes.",
+  "items": [
+    {
+      "username": "instagram",
+      "type": "profile"
+    },
+    {
+      "username": "instagram",
+      "postId": "a",
+      "type": "Video",
+      "productType": "reel",
+      "timestamp": "2026-12-27T18:00:00Z",
+      "likesCount": 34
+    },
+    {
+      "username": "instagram",
+      "postId": "a",
+      "type": "Video",
+      "productType": "reel",
+      "timestamp": "2026-12-27T18:00:00Z",
+      "likesCount": 34
+    },
+    {
+      "username": "instagram",
+      "postId": "b",
+      "type": "Video",
+      "productType": "reel",
+      "timestamp": "2026-12-27T16:00:00Z",
+      "likesCount": 14
+    },
+    {
+      "username": "instagram",
+      "postId": "c",
+      "type": "Video",
+      "productType": "reel",
+      "timestamp": "2026-12-23T09:00:00Z",
+      "likesCount": 100,
+      "isPinned": true
+    },
+    {
+      "username": "creators",
+      "postId": "d",
+      "type": "Carousel",
+      "timestamp": "2026-12-24T11:00:00Z",
+      "likesCount": null
+    }
+  ]
+}

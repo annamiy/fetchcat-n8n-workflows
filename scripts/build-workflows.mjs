@@ -3,6 +3,7 @@ import { readJson, workflowPath, writeJson } from './lib.mjs';
 import { buildTikTokDefinitions } from './build-tiktok-workflows.mjs';
 import { buildTelegramDefinitions } from './build-telegram-workflows.mjs';
 import { buildDemandWorkflowDefinitions } from './build-demand-workflows.mjs';
+import { buildResearchWorkflowDefinitions } from './build-research-workflows.mjs';
 import { guardApifyHttpRuns } from './guard-apify-http-runs.mjs';
 
 const OPENAI_MODEL = 'gpt-5.4-mini';
@@ -1677,11 +1678,16 @@ const definitions = [
   },
   ...buildTikTokDefinitions(),
   ...buildTelegramDefinitions(),
-  ...buildDemandWorkflowDefinitions()
+  ...buildDemandWorkflowDefinitions(),
+  ...buildResearchWorkflowDefinitions()
 ];
 
 for (const definition of definitions) {
   writeJson(workflowPath(definition.slug), guardApifyHttpRuns(definition.workflow));
+  for (const [name, content] of [['README.md', definition.readme], ['creator-draft.md', definition.draft]]) {
+    const file = workflowPath(definition.slug, name);
+    if (content && !fs.existsSync(file)) fs.writeFileSync(file, content);
+  }
   // Release facts (live template id, submission date) are recorded by the
   // Publisher after build; a rebuild keeps them instead of resetting the state.
   const metadataFile = workflowPath(definition.slug, 'metadata.json');

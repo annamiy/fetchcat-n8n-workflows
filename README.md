@@ -42,6 +42,10 @@ or [YouTube research in Notion](workflows/youtube-research-brief-to-notion/READM
 | [Mobile App Review Monitor](workflows/mobile-app-review-monitor/) | `fetch_cat/apple-app-store-reviews-scraper`, `fetch_cat/google-play-reviews-scraper` | OpenAI, Google Sheets, Slack | QA passed |
 | [Product Hunt Launch Monitor](workflows/product-hunt-launch-monitor/) | `fetch_cat/product-hunt-scraper` | OpenAI, Notion, Slack | QA passed |
 
+| [Built In Remote Salary Shortlist](workflows/builtin-remote-compensation-shortlist/) | `fetch_cat/builtin-jobs-scraper` | CSV file | Development |
+| [AliExpress Shipping Cost Comparison](workflows/aliexpress-shipping-cost-comparison/) | `fetch_cat/aliexpress-products-scraper` | Slack | Development |
+| [Instagram Post Format Comparison](workflows/instagram-post-format-comparison/) | `fetch_cat/instagram-profile-posts-scraper` | Markdown file | Development |
+
 All schedules are inactive in Git. Importing through the n8n CLI also forces them
 inactive. Creator Portal packages remain drafts until a separate approval is given.
 

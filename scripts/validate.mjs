@@ -195,7 +195,18 @@ for (const slug of workflowSlugs()) {
     const usesSheetsUpsert = slug === 'pinterest-content-opportunity-research'
       ? sheetUpsertCount === 2
       : sheetUpsertCount >= 1;
-    if (!usesDataTableLedger && !usesSheetsUpsert) fail(slug, 'does not use durable destination-backed upserts or a Data Table ledger');
+    const triggers = workflow.nodes.filter((node) => /trigger$/i.test(node.type));
+    const manualReportNodes = new Set([
+      'n8n-nodes-base.manualTrigger', 'n8n-nodes-base.stickyNote', 'n8n-nodes-base.set',
+      'n8n-nodes-base.code', '@apify/n8n-nodes-apify.apify', 'n8n-nodes-base.convertToFile',
+      'n8n-nodes-base.slack'
+    ]);
+    const manualReport = triggers.length === 1 && triggers[0].type === 'n8n-nodes-base.manualTrigger'
+      && workflow.nodes.every((node) => manualReportNodes.has(node.type))
+      && workflow.nodes.filter((node) => ['n8n-nodes-base.convertToFile', 'n8n-nodes-base.slack'].includes(node.type)).length === 1
+      && workflow.nodes.filter((node) => node.type === 'n8n-nodes-base.slack').every((node) =>
+        node.parameters.resource === 'message' && node.parameters.operation === 'post');
+    if (!usesDataTableLedger && !usesSheetsUpsert && !manualReport) fail(slug, 'does not use durable destination-backed upserts or a Data Table ledger');
     if (usesDataTableLedger) {
       const tableCreateNodes = workflow.nodes.filter((entry) =>
         entry.type === 'n8n-nodes-base.dataTable'
