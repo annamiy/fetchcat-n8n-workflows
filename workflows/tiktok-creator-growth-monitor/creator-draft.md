@@ -21,7 +21,7 @@ threshold.
    successful snapshot.
 4. Sends a labelled Telegram baseline on the first run and later alerts only
    for material growth, decline, or qualification changes.
-5. Appends `Snapshot History` and updates one latest row per handle in
+5. Saves one row per dated snapshot in `Snapshot History` and updates one latest row per handle in
    `Current Profiles`.
 
 ## Setup

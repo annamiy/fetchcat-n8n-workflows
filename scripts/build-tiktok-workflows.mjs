@@ -464,12 +464,12 @@ return [{ json: { rows, shouldAlert: alertRows.length > 0, alertCount: alertRows
   node('61000000-', 13, 'Expand Snapshot History', 'n8n-nodes-base.code', 2, [592, 80], {
     jsCode: 'return $json.rows.map((row) => ({ json: row }));'
   }),
-  node('61000000-', 14, '4. Append Snapshot History', 'n8n-nodes-base.googleSheets', 4.7, [832, 80], {
-    operation: 'append',
+  node('61000000-', 14, '4. Save Snapshot History', 'n8n-nodes-base.googleSheets', 4.7, [832, 80], {
+    operation: 'appendOrUpdate',
     ...sheetRef('Snapshot History'),
     columns: {
       mappingMode: 'defineBelow',
-      matchingColumns: [],
+      matchingColumns: ['Snapshot key'],
       value: {
         'Snapshot key': '={{ $json.snapshotKey }}',
         'Snapshot at': '={{ $json.updatedAt }}',
@@ -487,11 +487,11 @@ return [{ json: { rows, shouldAlert: alertRows.length > 0, alertCount: alertRows
         Qualification: '={{ $json.qualification }}',
         'Change status': '={{ $json.changeStatus }}'
       },
-      schema: sheetSchema(historyFields),
+      schema: sheetSchema(historyFields, ['Snapshot key']),
       attemptToConvertTypes: false,
       convertFieldsToString: false
     },
-    options: {}
+    options: { useAppend: false }
   }),
   { ...node('61000000-', 15, 'Continue After History', 'n8n-nodes-base.code', 2, [1072, 80], {
     jsCode: String.raw`return [{ json: $('Prepare Snapshot Rows').first().json }];`
@@ -549,7 +549,7 @@ Track a reusable TikTok creator or competitor watchlist with \`${ACTOR_SLUG}\`, 
 3. Scrapes every profile in one efficient FetchCat Actor run.
 4. Compares current followers, likes, videos, and qualification with the previous snapshot.
 5. Sends a Telegram baseline on the first run and later alerts only for meaningful growth, decline, or qualification changes.
-6. Appends dated history and updates the latest profile table after successful alert delivery.
+6. Saves one row per dated snapshot and updates the latest profile table after successful alert delivery.
 
 ### Setup
 
@@ -564,7 +564,7 @@ Recent-video monitoring is intentionally excluded because TikTok exposes that da
   sticky('61000000-', 32, 'Run Batch Profile Check', [-1616, -280], 720, 560, `## Run one profile batch\n\nValidates up to 500 unique creators, runs \`${ACTOR_SLUG}\` once, and downloads the current public profile metrics.`),
   sticky('61000000-', 33, 'Compare with Previous Metrics', [-896, -280], 720, 560, '## Compare growth and qualification\n\nNormalizes current metrics, reads the previous profile table, and calculates follower, likes, video, and qualification changes.'),
   sticky('61000000-', 34, 'Route Meaningful Alerts', [-176, -280], 672, 640, '## Route meaningful alerts\n\nSends a readable first-run baseline or significant changes to Telegram. Quiet runs continue without a notification.'),
-  sticky('61000000-', 35, 'Save Snapshot History', [544, -280], 672, 560, '## Save dated history\n\nAppends one dated row per creator so users can sort, chart, and audit changes over time.'),
+  sticky('61000000-', 35, 'Save Snapshot History', [544, -280], 672, 560, '## Save dated history\n\nSaves one row per creator and timestamp so replaying a snapshot updates the same history entry.'),
   sticky('61000000-', 36, 'Update Current Profiles', [1264, -280], 672, 560, '## Update the latest profile table\n\nUpserts one current row per handle only after any required Telegram alert succeeds, then returns a concise execution summary.')
 ];
 
@@ -585,8 +585,8 @@ const monitorWorkflow = workflow(
     ['Has Baseline or Meaningful Changes', 'Prepare Snapshot Rows', 0, 1],
     ['3. Send Creator Changes to Telegram', 'Prepare Snapshot Rows'],
     ['Prepare Snapshot Rows', 'Expand Snapshot History'],
-    ['Expand Snapshot History', '4. Append Snapshot History'],
-    ['4. Append Snapshot History', 'Continue After History'],
+    ['Expand Snapshot History', '4. Save Snapshot History'],
+    ['4. Save Snapshot History', 'Continue After History'],
     ['Continue After History', 'Expand Current Profiles'],
     ['Expand Current Profiles', '5. Update Current Profiles'],
     ['5. Update Current Profiles', 'Creator Monitor Complete']

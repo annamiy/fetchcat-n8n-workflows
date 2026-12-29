@@ -304,7 +304,7 @@
     },
     {
       "parameters": {
-        "operation": "append",
+        "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
           "mode": "id",
@@ -318,7 +318,9 @@
         },
         "columns": {
           "mappingMode": "defineBelow",
-          "matchingColumns": [],
+          "matchingColumns": [
+            "Snapshot key"
+          ],
           "value": {
             "Snapshot key": "={{ $json.snapshotKey }}",
             "Snapshot at": "={{ $json.updatedAt }}",
@@ -341,7 +343,7 @@
               "id": "Snapshot key",
               "displayName": "Snapshot key",
               "required": false,
-              "defaultMatch": false,
+              "defaultMatch": true,
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true
@@ -476,10 +478,12 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         },
-        "options": {}
+        "options": {
+          "useAppend": false
+        }
       },
       "id": "61000000-0000-0000-4000-8000-000000000014",
-      "name": "4. Append Snapshot History",
+      "name": "4. Save Snapshot History",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
@@ -781,7 +785,7 @@
       "parameters": {
         "width": 480,
         "height": 1040,
-        "content": "## Monitor TikTok Creator Growth\n\nTrack a reusable TikTok creator or competitor watchlist with `fetch_cat/tiktok-profile-scraper`, Google Sheets, and Telegram. The workflow works on n8n Cloud or self-hosted n8n and uses deterministic thresholds rather than an AI model.\n\n### How it works\n\n1. Starts manually or every Monday at 09:00.\n2. Reads active creators and alert thresholds from the Creators sheet.\n3. Scrapes every profile in one efficient FetchCat Actor run.\n4. Compares current followers, likes, videos, and qualification with the previous snapshot.\n5. Sends a Telegram baseline on the first run and later alerts only for meaningful growth, decline, or qualification changes.\n6. Appends dated history and updates the latest profile table after successful alert delivery.\n\n### Setup\n\n- [ ] Create the Creators, Current Profiles, and Snapshot History tabs with the documented headers.\n- [ ] Add handles, labels, qualification limits, and alert thresholds to Creators.\n- [ ] Select the same spreadsheet and appropriate tab in all Google Sheets nodes.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect Telegram, run manually to create the baseline, then publish the schedule.\n\nRecent-video monitoring is intentionally excluded because TikTok exposes that data inconsistently.",
+        "content": "## Monitor TikTok Creator Growth\n\nTrack a reusable TikTok creator or competitor watchlist with `fetch_cat/tiktok-profile-scraper`, Google Sheets, and Telegram. The workflow works on n8n Cloud or self-hosted n8n and uses deterministic thresholds rather than an AI model.\n\n### How it works\n\n1. Starts manually or every Monday at 09:00.\n2. Reads active creators and alert thresholds from the Creators sheet.\n3. Scrapes every profile in one efficient FetchCat Actor run.\n4. Compares current followers, likes, videos, and qualification with the previous snapshot.\n5. Sends a Telegram baseline on the first run and later alerts only for meaningful growth, decline, or qualification changes.\n6. Saves one row per dated snapshot and updates the latest profile table after successful alert delivery.\n\n### Setup\n\n- [ ] Create the Creators, Current Profiles, and Snapshot History tabs with the documented headers.\n- [ ] Add handles, labels, qualification limits, and alert thresholds to Creators.\n- [ ] Select the same spreadsheet and appropriate tab in all Google Sheets nodes.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect Telegram, run manually to create the baseline, then publish the schedule.\n\nRecent-video monitoring is intentionally excluded because TikTok exposes that data inconsistently.",
         "color": 1
       },
       "id": "61000000-0000-0000-4000-8000-000000000030",
@@ -861,7 +865,7 @@
       "parameters": {
         "width": 672,
         "height": 560,
-        "content": "## Save dated history\n\nAppends one dated row per creator so users can sort, chart, and audit changes over time.",
+        "content": "## Save dated history\n\nSaves one row per creator and timestamp so replaying a snapshot updates the same history entry.",
         "color": 7
       },
       "id": "61000000-0000-0000-4000-8000-000000000035",
@@ -1132,14 +1136,14 @@
       "main": [
         [
           {
-            "node": "4. Append Snapshot History",
+            "node": "4. Save Snapshot History",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "4. Append Snapshot History": {
+    "4. Save Snapshot History": {
       "main": [
         [
           {
