@@ -45,8 +45,9 @@ function connectionMap(edges) {
   const result = {};
   for (const [source, target, targetInput = 0, sourceOutput = 0] of edges) {
     result[source] ??= { main: [] };
-    result[source].main[sourceOutput] ??= [];
-    result[source].main[sourceOutput].push({ node: target, type: 'main', index: targetInput });
+    const outputs = result[source].main;
+    while (outputs.length <= sourceOutput) outputs.push([]);
+    outputs[sourceOutput].push({ node: target, type: 'main', index: targetInput });
   }
   return result;
 }
@@ -212,6 +213,18 @@ function ledgerInsertParameters(destination) {
       attemptToConvertTypes: false,
       convertFieldsToString: false
     }
+  };
+}
+
+function ledgerUpsertParameters(destination) {
+  return {
+    ...ledgerInsertParameters(destination),
+    operation: 'upsert',
+    matchType: 'allConditions',
+    filters: { conditions: [
+      { keyName: 'workflowSlug', condition: 'eq', keyValue: '={{ $json.workflowSlug }}' },
+      { keyName: 'itemKey', condition: 'eq', keyValue: '={{ $json.itemKey }}' }
+    ] }
   };
 }
 
@@ -393,14 +406,17 @@ return [{ json: { config: { candidateProfile, minimumScore }, actorInput: {
     try { payload = JSON.parse(payload); } catch { throw new Error('Apify returned invalid JSON.'); }
   }
   return Array.isArray(payload) ? payload : [payload];
-}).slice(0, 10);
+});
 const normalized = [];
+const seenJobIds = new Set();
+const invalidTitles = new Set(['delete account', 'sign in', 'join now', 'linkedin']);
 for (const job of rawJobs) {
-  const title = String(job.title || '').trim();
-  const invalidTitles = new Set(['delete account', 'sign in', 'join now', 'linkedin']);
-  if (!job.jobId || !title || !job.jobUrl || invalidTitles.has(title.toLowerCase())) continue;
+  const jobId = String(job?.jobId || '').trim();
+  const title = String(job?.title || '').trim();
+  if (!jobId || !title || !job.jobUrl || invalidTitles.has(title.toLowerCase()) || seenJobIds.has(jobId)) continue;
+  seenJobIds.add(jobId);
   normalized.push({ json: {
-    jobId: String(job.jobId),
+    jobId,
     title,
     companyName: String(job.companyName || 'Unknown company'),
     location: String(job.location || 'Not specified'),
@@ -412,6 +428,7 @@ for (const job of rawJobs) {
     seniorityLevel: String(job.seniorityLevel || ''),
     applicantsText: String(job.applicantsText || '')
   } });
+  if (normalized.length === 10) break;
 }
 return normalized;`
   }),
@@ -490,9 +507,11 @@ return [{ json: {
     otherOptions: { includeLinkToWorkflow: false, unfurl_links: false, unfurl_media: false }
   }),
   { ...node('10000000-', 16, 'Prepare Delivery Ledger', 'n8n-nodes-base.code', 2, [3280, -100], {
-    jsCode: String.raw`return $('Validate Job Batch').first().json.allKeys.map((itemKey) => ({ json: { workflowSlug: 'linkedin-job-match-digest', itemKey } }));`
+    jsCode: String.raw`const result = $('Validate Job Batch').first().json;
+const destination = result.qualifiedJobs.length ? 'google-sheets-and-slack' : 'screened-without-match';
+return result.allKeys.map((itemKey) => ({ json: { workflowSlug: 'linkedin-job-match-digest', itemKey, destination } }));`
   }), executeOnce: true },
-  node('10000000-', 17, 'Commit Delivered Jobs', 'n8n-nodes-base.dataTable', 1.1, [3520, -100], ledgerInsertParameters('google-sheets-and-slack')),
+  node('10000000-', 17, 'Commit Delivered Jobs', 'n8n-nodes-base.dataTable', 1.1, [3520, -100], ledgerUpsertParameters('={{ $json.destination }}')),
   sticky('10000000-', 18, 'Workflow Overview', [-2128, -256], 480, 896, `## LinkedIn Job Match Digest
 
 ### How it works
@@ -501,10 +520,11 @@ return [{ json: {
 2. Runs FetchCat LinkedIn Jobs Scraper for up to 10 jobs posted in the past 24 hours, filtering out IDs from recent delivery history at the source.
 3. Skips previously delivered LinkedIn job IDs and scores the remaining jobs in one OpenAI request.
 4. Saves qualified matches to Google Sheets and sends the five strongest matches to Slack.
-5. Records IDs only after both destinations succeed, keeping failed deliveries retryable.
+5. Records evaluated IDs after any required delivery succeeds. A batch without qualified matches is recorded without sending a digest.
 
 ### Setup steps
 
+- [ ] Use a project where you can create and write Data Tables. The first manual run creates FetchCat Delivery Ledger.
 - [ ] Add \`fetch_cat/linkedin-jobs-scraper\` to your Apify account if required.
 - [ ] Create HTTP Header Auth with \`Authorization: Bearer YOUR_APIFY_TOKEN\` and select it in each Apify request node, including the status poll.
 - [ ] Connect OpenAI in 3. Score Jobs Against Your Profile.
@@ -521,7 +541,7 @@ Adjust the daily schedule, search settings, score threshold, Slack message, or G
   sticky('10000000-', 34, 'Score qualified matches', [1312, -128], 672, 304, '## Score qualified matches\n\nScores every job against the candidate profile, validates the structured response, and applies the configured threshold.', 7),
   sticky('10000000-', 35, 'Prepare sheet output', [2032, -240], 672, 304, '## Prepare sheet output\n\nBuilds the ranked digest and writes qualified jobs to Google Sheets using LinkedIn job ID as the unique key.', 7),
   sticky('10000000-', 36, 'Send Slack digest', [2752, -240], 432, 304, '## Send Slack digest\n\nContinues only after the Sheet write succeeds and posts the five strongest matches in one Slack message.', 7),
-  sticky('10000000-', 37, 'Commit delivery status', [3232, -256], 432, 320, '## Commit delivery status\n\nRecords evaluated job IDs only after Sheets and Slack succeed, so interrupted deliveries remain retryable.', 7)
+  sticky('10000000-', 37, 'Commit delivery status', [3232, -256], 432, 320, '## Commit delivery status\n\nRecords evaluated job IDs. Qualified batches are recorded after Sheets and Slack succeed, so interrupted deliveries remain retryable.', 7)
 ];
 
 const linkedInWorkflow = workflow(
@@ -542,6 +562,7 @@ const linkedInWorkflow = workflow(
     ['3. Score Jobs Against Your Profile', 'Validate Job Batch'],
     ['Validate Job Batch', 'Has Qualified Jobs'],
     ['Has Qualified Jobs', 'Build Delivery Payload'],
+    ['Has Qualified Jobs', 'Prepare Delivery Ledger', 0, 1],
     ['Build Delivery Payload', 'Expand Jobs for Sheets'],
     ['Expand Jobs for Sheets', '4. Save Matches to Google Sheets'],
     ['4. Save Matches to Google Sheets', 'Continue After Sheets'],
@@ -1501,11 +1522,12 @@ for (let offset = 0; offset < all.length; offset += 5) {
     ? '<b>' + all.length + ' new Vinted ' + (all.length === 1 ? 'match' : 'matches') + '</b>'
     : '<b>Vinted matches continued</b>';
   const criteria = offset === 0 ? '\n<b>Search:</b> ' + escapeHtml(config.searchText) + ' | <b>Audience:</b> ' + escapeHtml(config.audience) : '';
-  messages.push({ json: { telegramMessage: heading + criteria + '\n\n' + lines.join('\n\n') } });
+  messages.push({ json: { telegramMessage: heading + criteria + '\n\n' + lines.join('\n\n'), itemKeys: chunk.map((listing) => listing.itemKey) } });
 }
 return messages;`
   }),
-  node('50000000-', 18, 'Send New Listings to Telegram', 'n8n-nodes-base.telegram', 1.2, [1488, 368], {
+  node('50000000-', 33, 'Send One Alert at a Time', 'n8n-nodes-base.splitInBatches', 3, [1488, 368], { batchSize: 1, options: {} }),
+  node('50000000-', 18, 'Send New Listings to Telegram', 'n8n-nodes-base.telegram', 1.2, [1712, 368], {
     resource: 'message',
     operation: 'sendMessage',
     chatId: '-1000000000000',
@@ -1513,17 +1535,19 @@ return messages;`
     replyMarkup: 'none',
     additionalFields: { appendAttribution: false, disable_notification: false, parse_mode: 'HTML' }
   }),
-  node('50000000-', 19, 'Prepare Delivery Records', 'n8n-nodes-base.code', 2, [1712, 416], {
-    jsCode: String.raw`return $('Build Telegram Alert Batch').first().json.listings.map((listing) => ({ json: { workflowSlug: 'vinted-new-listing-alerts', itemKey: listing.itemKey } }));`
+  node('50000000-', 19, 'Prepare Delivery Records', 'n8n-nodes-base.code', 2, [2000, 416], {
+    jsCode: String.raw`const alert = $('Send One Alert at a Time').itemMatching(0).json;
+return alert.itemKeys.map((itemKey) => ({ json: { workflowSlug: 'vinted-new-listing-alerts', itemKey } }));`
   }),
-  node('50000000-', 20, 'Record Delivered Listings', 'n8n-nodes-base.dataTable', 1.1, [2000, 416], ledgerInsertParameters('Telegram')),
-  sticky('50000000-', 21, 'Workflow Overview', [-2448, -256], 480, 960, '## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Sends readable Telegram alerts and records IDs only after delivery succeeds.\n\n### Setup\n\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.' , 1),
+  node('50000000-', 20, 'Record Delivered Listings', 'n8n-nodes-base.dataTable', 1.1, [2240, 416], ledgerUpsertParameters('Telegram')),
+  sticky('50000000-', 21, 'Workflow Overview', [-2448, -256], 480, 960, '## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Records the listings in each successful Telegram alert before sending the next batch.\n\n### Setup\n\n- [ ] Use a project where you can create and write Data Tables. The first manual run creates FetchCat Delivery Ledger.\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.' , 1),
   sticky('50000000-', 22, 'Trigger Workflow', [-1888, -256], 240, 624, '## Trigger the monitor\n\nStarts manually for testing or on the editable hourly schedule.'),
   sticky('50000000-', 23, 'Initialize and Configure Search', [-1616, -208], 1152, 480, '## Initialize and configure search\n\nCreates the delivery ledger, reads the saved-search parameters, validates every value, and builds one focused Actor input per brand name. A size such as `M`, `38`, or `10` matches Vinted\'s combined value `M / 38 / 10`.'),
   sticky('50000000-', 24, 'Execute Search', [-208, -240], 432, 416, '## Execute the FetchCat search\n\nStarts `fetch_cat/vinted-search-scraper` through Apify and downloads the completed dataset.'),
   sticky('50000000-', 25, 'Process and Filter Results', [256, -240], 672, 608, '## Process and filter results\n\nNormalizes listings, applies price, brand, and size filters, explains empty results, and keeps only IDs absent from the delivery ledger.'),
-  sticky('50000000-', 31, 'Prepare and Send Alerts', [960, -208], 672, 752, '## Prepare and send alerts\n\nBatches unseen listings, formats readable Telegram messages, and sends current matches immediately, including on the first run.'),
-  sticky('50000000-', 27, 'Log and Finalize', [1664, 160], 480, 416, '## Record successful delivery\n\nWrites listing IDs only after Telegram succeeds so interrupted deliveries remain retryable.'),
+  sticky('50000000-', 31, 'Prepare Alerts', [960, -208], 448, 752, '## Prepare alerts\n\nGroups unseen listings into readable Telegram messages, including matches from the first run.'),
+  sticky('50000000-', 34, 'Send Alerts', [1440, -208], 464, 752, '## Send alerts\n\nSends one message at a time and waits for its listing IDs to be recorded before moving on.'),
+  sticky('50000000-', 27, 'Log and Finalize', [1952, 160], 480, 416, '## Record successful delivery\n\nRecords the listings in each successful message before sending the next one. A failed message leaves its listings available on the next run.'),
 ];
 
 const vintedWorkflow = workflow(
@@ -1543,9 +1567,11 @@ const vintedWorkflow = workflow(
     ['Check for Matching Listings', 'Show No-Match Details', 0, 1],
     ['Keep Undelivered Listings', 'Build Telegram Alert Batch'],
     ['Build Telegram Alert Batch', 'Format Telegram Messages'],
-    ['Format Telegram Messages', 'Send New Listings to Telegram'],
+    ['Format Telegram Messages', 'Send One Alert at a Time'],
+    ['Send One Alert at a Time', 'Send New Listings to Telegram', 0, 1],
     ['Send New Listings to Telegram', 'Prepare Delivery Records'],
-    ['Prepare Delivery Records', 'Record Delivered Listings']
+    ['Prepare Delivery Records', 'Record Delivered Listings'],
+    ['Record Delivered Listings', 'Send One Alert at a Time']
   ])
 );
 

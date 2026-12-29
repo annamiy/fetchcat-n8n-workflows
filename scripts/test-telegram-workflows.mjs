@@ -58,6 +58,17 @@ assert.equal(monitorConfig.minimumRelevanceScore, 70);
 assert.equal(monitorConfig.maxAlerts, 5);
 assert.equal(Object.hasOwn(monitorConfig.actorInput, 'proxyConfiguration'), false);
 
+const monitorSettings = (name) => {
+  assert.equal(name, 'Validate Channels and Build Actor Input');
+  return { first: () => ({ json: monitorConfig }) };
+};
+assert.deepEqual(runCode(code(monitor, 'Normalize Public Telegram Posts'), {
+  all: () => [{ json: { data: [] } }]
+}, monitorSettings), []);
+assert.throws(() => runCode(code(monitor, 'Normalize Public Telegram Posts'), {
+  all: () => [{ json: { data: [{ text: 'Missing source keys' }] } }]
+}, monitorSettings), /without valid channel and post IDs/);
+
 const sourcePosts = [simpleRows[0].json];
 const batch = runCode(code(monitor, 'Build One Intelligence Batch'), {
   all: () => sourcePosts.map((json) => ({ json: { ...json, intelligenceGoal: monitorConfig.intelligenceGoal, minimumRelevanceScore: 70, maxAlerts: 5 } }))
@@ -95,6 +106,7 @@ assert.equal(branches[0][0].node, 'Expand Intelligence Rows');
 assert.equal(branches[1][0].node, 'Prepare Delivered Post Keys');
 assert.equal(monitor.connections['5. Send Intelligence Digest to Telegram'].main[0][0].node, 'Prepare Delivered Post Keys');
 assert.equal(monitor.connections['Prepare Delivered Post Keys'].main[0][0].node, 'Commit Delivered Posts');
+assert.equal(monitor.nodes.find((entry) => entry.name === 'Commit Delivered Posts').parameters.operation, 'upsert');
 assert.equal(monitor.nodes.find((entry) => entry.name === '3. Analyze Telegram Posts in One Batch').parameters.operation, 'response');
 
 console.log('Telegram workflows passed input, normalization, strict AI parsing, delivery, and routing tests.');

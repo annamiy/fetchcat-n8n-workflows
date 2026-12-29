@@ -29,8 +29,9 @@ with setup checkboxes and white notes around the working steps.
 7. Optionally import `../shared-error-notifications/workflow.json` and select it
    as this workflow's error workflow.
 
-The workflow creates `FetchCat Delivery Ledger` automatically. No setup form or
-configuration table is required. A self-hosted user may optionally replace the
+Use an n8n project where you can create and write Data Tables. The first manual
+run creates `FetchCat Delivery Ledger` in that project before contacting Apify.
+A self-hosted user may optionally replace the
 HTTP Request node with `@apify/n8n-nodes-apify`, but this is not necessary.
 
 ## Behavior
@@ -47,15 +48,17 @@ flowchart LR
   F --> S[Upsert qualified jobs to Sheets]
   S --> X[Send one Slack digest]
   X --> K[Commit evaluated IDs]
+  F -->|No qualified matches| K
 ```
 
 - Actor input is fixed to `past24h`, newest first, and at most 10 jobs.
-- The workflow passes the 1,000 most recent delivery records as a bounded list of valid, unique LinkedIn job IDs, filtering them before Actor detail collection. It also checks the delivery ledger after collection.
-- Descriptions are capped before OpenAI processing.
+- The workflow passes up to 1,000 recently evaluated LinkedIn job IDs to the Actor so it can exclude them before detail collection. It also checks the delivery ledger after collection.
+- Duplicate job IDs are removed and descriptions are capped before OpenAI processing.
 - Batch validation fails closed unless OpenAI returns exactly one result for
   every supplied LinkedIn job ID.
-- Google Sheets is updated before Slack. IDs are committed only after both
-  destinations succeed, so a failed delivery remains retryable.
+- Google Sheets is updated before Slack. Qualified batches are committed after
+  both destinations succeed. A batch without qualified matches records the
+  evaluated IDs without writing to either destination.
 - Google Sheets receives sortable date-time values and compact `Open job`
   hyperlinks. Slack receives one digest containing the five strongest matches.
 - Fit reasons are always returned in English.

@@ -17,7 +17,9 @@ not require OpenAI.
 
 ## Setup
 
-1. Import `workflow.json` into n8n.
+1. Import `workflow.json` into an n8n project where you can create and write
+   Data Tables. The first manual run creates `FetchCat Delivery Ledger` in
+   that project before contacting Apify.
 2. Open `Hourly Alert Trigger`. Keep the hourly default or select an
    interval from 15 minutes through one day.
 3. Open `Set Vinted Search Parameters` and set:
@@ -95,11 +97,12 @@ flowchart LR
   omits that misleading counter from Telegram.
 - Listings are grouped five per message to stay readable and within Telegram's
   message limits.
-- IDs are written to `FetchCat Delivery Ledger` only after Telegram succeeds.
-  A Telegram failure therefore leaves those listings retryable.
+- After each successful Telegram message, the workflow saves that message's
+  listing IDs to `FetchCat Delivery Ledger` before sending the next one.
+  A later message failure leaves its listings retryable.
 - Empty searches and fully delivered reruns create no Telegram messages.
-- A valid search with zero filtered matches ends at `No Listings Match Your
-  Filters` and reports the likely blocking filter, stage counts, returned
+- A valid search with zero filtered matches ends at `Show No-Match Details`
+  and reports the likely blocking filter, stage counts, returned
   brands and sizes, and a suggested next step.
 - The workflow never buys an item, contacts a seller, or signs into Vinted.
 

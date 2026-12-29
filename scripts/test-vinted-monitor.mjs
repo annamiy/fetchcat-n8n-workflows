@@ -125,6 +125,24 @@ const alertBatch = runCode(code('Build Telegram Alert Batch'), {
   all: () => unavailableViews
 });
 assert.deepEqual(alertBatch[0].json.listings, unavailableViews.map((item) => item.json));
+
+const sixListings = Array.from({ length: 6 }, (_, index) => ({
+  ...unavailableViews[0].json,
+  itemKey: `fixture-${index}`
+}));
+const alerts = runCode(code('Format Telegram Messages'), {}, normalizeLookup, { listings: sixListings });
+assert.deepEqual(alerts.map(({ json }) => json.itemKeys), [
+  sixListings.slice(0, 5).map(({ itemKey }) => itemKey), ['fixture-5']
+]);
+const firstDelivery = runCode(code('Prepare Delivery Records'), {}, (name) => {
+  assert.equal(name, 'Send One Alert at a Time');
+  return { itemMatching: () => alerts[0] };
+});
+assert.deepEqual(firstDelivery.map(({ json }) => json.itemKey), alerts[0].json.itemKeys);
+assert.equal(workflow.connections['Send One Alert at a Time'].main[1][0].node, 'Send New Listings to Telegram');
+assert.equal(workflow.connections['Record Delivered Listings'].main[0][0].node, 'Send One Alert at a Time');
+assert.equal(workflow.nodes.find(({ name }) => name === 'Record Delivered Listings').parameters.operation, 'upsert');
+
 for (const removedNode of ['Ensure Vinted Monitor State', 'Load Monitor State', 'First Run Baseline?', 'Prepare Baseline Ledger', 'Store Baseline Listings', 'Mark Monitor Initialized']) {
   assert.equal(workflow.nodes.some((node) => node.name === removedNode), false, `${removedNode} must be removed`);
 }
