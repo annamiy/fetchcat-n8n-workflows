@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildSubmission, checkApproval, descriptionFrom, inReview, summarizeFeedback, tokenInfo } from './creator-portal.mjs';
+import { buildSubmission, checkApproval, descriptionFrom, inReview, resume, summarizeFeedback, tokenInfo } from './creator-portal.mjs';
 
 const jwt = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.y`;
 assert.equal(tokenInfo('').ok, false);
@@ -27,3 +27,51 @@ assert.match(checkApproval(card({ resolvedByUserId: null, resolvedByAgentId: 'ag
 assert.match(checkApproval(card(), 'github-dependency-issue-risk-alerts'), /does not name/);
 assert.match(checkApproval(card({ result: { answers: [{ optionIds: ['later'] }] } }), 'youtube-niche-breakout-finder'), /not "submit"/);
 console.log('creator-portal tests passed');
+
+const recorded = globalThis.fetch;
+const slug = 'reddit-buying-intent-alerts';
+const calls = [];
+let reviewState;
+let afterPut;
+let feedback;
+globalThis.fetch = async (url, options) => {
+  calls.push([options.method, new URL(url).pathname]);
+  if (options.method === 'PUT') {
+    reviewState = afterPut;
+    return Response.json({ id: 1234 });
+  }
+  return Response.json({ id: 1234, name: buildSubmission(slug).payload.name, reviewStatus: reviewState, aiFeedback: feedback });
+};
+try {
+  reviewState = 'ai_review';
+  let result = await resume('synthetic', slug, 1234);
+  assert.equal(result.resumeExisting, true);
+  assert.deepEqual(calls.splice(0), [['GET', '/api/workflows/my/1234']]);
+
+  reviewState = 'rejected';
+  result = await resume('synthetic', slug, 1234);
+  assert.equal(result.submittedForHumanReview, false);
+  assert.deepEqual(calls.splice(0), [['GET', '/api/workflows/my/1234']]);
+
+  reviewState = 'ai_review';
+  feedback = JSON.stringify({ type: 'full', aiDecision: false });
+  result = await resume('synthetic', slug, 1234);
+  assert.equal(result.feedback.aiDecision, false);
+  assert.equal(result.resumeExisting, undefined);
+  assert.deepEqual(calls.splice(0), [['GET', '/api/workflows/my/1234']]);
+
+  feedback = JSON.stringify({ type: 'full', aiDecision: true });
+  afterPut = 'in_review';
+  result = await resume('synthetic', slug, 1234);
+  assert.equal(result.submittedForHumanReview, true);
+  assert.deepEqual(calls.splice(0), [
+    ['GET', '/api/workflows/my/1234'], ['PUT', '/api/workflows/1234'], ['GET', '/api/workflows/my/1234']
+  ]);
+
+  result = await resume('synthetic', slug, 1234);
+  assert.equal(result.submittedForHumanReview, true);
+  assert.deepEqual(calls.splice(0), [['GET', '/api/workflows/my/1234']]);
+} finally {
+  globalThis.fetch = recorded;
+}
+console.log('Creator recovery checks passed without portal requests.');

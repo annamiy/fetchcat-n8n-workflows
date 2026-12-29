@@ -159,6 +159,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -168,7 +172,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -220,7 +224,10 @@
       "position": [
         -960,
         80
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -830,6 +837,104 @@
         1600,
         -144
       ]
+    },
+    {
+      "id": "71000000-0000-0000-4000-8000-000000010052",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1248,
+        604
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "71000000-0000-0000-4000-8000-000000010049",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        812
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "71000000-0000-0000-4000-8000-000000010050",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -960,
+        812
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "71000000-0000-0000-4000-8000-000000010048",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "71000000-0000-0000-4000-8000-000000010051",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -960,
+        1012
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -892,7 +997,7 @@
       "main": [
         [
           {
-            "node": "Download Telegram Post Results",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -1043,6 +1148,46 @@
         [
           {
             "node": "Intelligence Monitor Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Download Telegram Post Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

@@ -40,3 +40,56 @@ assert(appReviews.includes('authorName') && appReviews.includes('reviewerName'),
 assert(appReviews.includes('Priority'), 'Review AI scores must be labelled as priority');
 
 console.log(`Demand workflow tests passed for ${slugs.length} templates.`);
+
+function evalCode(slug, name, rows, dependencies = {}) {
+  const workflow = readJson(workflowPath(slug));
+  const source = workflow.nodes.find((node) => node.name === name).parameters.jsCode;
+  const items = (input) => ({ first: () => ({ json: input[0] }), all: () => input.map((json) => ({ json })) });
+  return new Function('$input', '$', source)(items(rows), (dependency) => items(dependencies[dependency]));
+}
+
+const settingsNode = 'Validate Settings and Build Actor Input';
+const trendSlug = 'google-trends-opportunity-monitor';
+const normalize = 'Normalize Public Results';
+const [trendSettings] = evalCode(trendSlug, settingsNode, [{ countries: 'gb,US,gb', niche: 'cycling' }]);
+assert.deepEqual(trendSettings.json.actorInput, { mode: 'trending_now', geo: 'GB', geos: ['US'], hl: 'en', maxItems: 10 });
+assert.throws(() => evalCode(trendSlug, settingsNode, [{ countries: 'US-NY', niche: 'cycling' }]), /country codes/);
+const trend = { query: 'Track cycling', geo: 'GB', searchVolumeLabel: '1K+', sourceUrl: 'https://trends.google.com/trending/rss?geo=GB' };
+const [firstTrend] = evalCode(trendSlug, normalize, [{ ...trend, scrapedAt: '2026-12-27T09:00:00Z' }]);
+const [secondTrend] = evalCode(trendSlug, normalize, [{ ...trend, scrapedAt: '2026-12-28T09:00:00Z' }]);
+assert.equal(firstTrend.json.itemKey, secondTrend.json.itemKey);
+assert.equal(secondTrend.json.url, trend.sourceUrl);
+
+const launchSlug = 'product-hunt-launch-monitor';
+const [launchSettings] = evalCode(launchSlug, settingsNode, [{ topics: 'productivity', maxItems: 3 }]);
+assert.equal(launchSettings.json.actorInput.includeLaunchDetails, true);
+assert.equal(launchSettings.json.actorInput.includeBuiltWith, false);
+const [launch] = evalCode(launchSlug, normalize, [{ productUrl: 'https://www.producthunt.com/products/example', title: 'Published product', votesCount: 48, commentsCount: 0 }]);
+assert.equal(launch.json.metric, '48 votes | 0 comments');
+
+const [batch] = evalCode(trendSlug, 'Build One Bounded Batch', [firstTrend.json, secondTrend.json], { [settingsNode]: [trendSettings.json] });
+assert.deepEqual(batch.json.itemKeys, [firstTrend.json.itemKey]);
+assert.deepEqual(evalCode(trendSlug, 'Build One Bounded Batch', []), []);
+assert.deepEqual(evalCode(trendSlug, normalize, []), []);
+
+const appSlug = 'mobile-app-review-monitor';
+const [appSettings] = evalCode(appSlug, settingsNode, [{ appUrlsOrIds: 'id284882215', maxItems: 4 }]);
+assert.equal(appSettings.json.actorInput.sortBy, 'mostrecent');
+const appleReviews = [{ reviewId: 'test-apple', content: 'Example review' }];
+const googleReviews = [{ reviewId: 'test-google', reviewText: 'Example review' }];
+assert.equal(evalCode(appSlug, normalize, [{}], { 'Download Actor Results': appleReviews })[0].json.itemKey, 'test-apple');
+assert.equal(evalCode(appSlug, normalize, googleReviews, { 'Download Actor Results': [{}] })[0].json.itemKey, 'test-google');
+assert.deepEqual(evalCode(appSlug, normalize, [{}], { 'Download Actor Results': [{}] }), []);
+
+const mapsSlug = 'google-maps-lead-enrichment';
+const place = { title: 'Example shop', googleMapsUrl: 'https://maps.google.com/?cid=123' };
+const unlinked = { 'Download Actor Results': [place] };
+const [enrichment] = evalCode(mapsSlug, 'Build Secondary Actor Input', [place], unlinked);
+assert.deepEqual(enrichment.json.actorInput.domains, []);
+assert.equal(evalCode(mapsSlug, normalize, [enrichment.json], unlinked)[0].json.status, 'No website');
+
+const telegram = readJson(workflowPath('amazon-price-stock-monitor')).nodes.find((node) => node.type.endsWith('.telegram'));
+const render = new Function('$json', 'return (' + telegram.parameters.text.slice(3, -2) + ');');
+assert.equal(render({ notification: 'A & B < 10 > 3' }), 'A &amp; B &lt; 10 &gt; 3');
+assert.equal(render({ notification: 'a'.repeat(5000) }).length, 3900);
+console.log('Schema drift, duplicate states, empty results and Telegram escaping tests passed.');

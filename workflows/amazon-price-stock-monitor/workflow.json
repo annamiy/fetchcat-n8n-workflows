@@ -147,6 +147,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -156,7 +160,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -208,7 +212,11 @@
       "position": [
         -320,
         80
-      ]
+      ],
+      "alwaysOutputData": false,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -259,7 +267,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items=$input.all().map(i=>i.json).slice(0,10); if(!items.length) return []; return [{json:{items,itemKeys:items.map(i=>i.itemKey),minimumScore:Number($('Validate Settings and Build Actor Input').first().json.minimumScore)||0,context:String($('Validate Settings and Build Actor Input').first().json.context||'')}}];"
+        "jsCode": "const items=[...new Map($input.all().map(({json})=>[json.itemKey,json])).values()].slice(0,10); if(!items.length) return []; return [{json:{items,itemKeys:items.map(i=>i.itemKey),minimumScore:Number($('Validate Settings and Build Actor Input').first().json.minimumScore)||0,context:String($('Validate Settings and Build Actor Input').first().json.context||'')}}];"
       },
       "id": "35000000-0000-0000-4000-8000-000000000010",
       "name": "Build One Bounded Batch",
@@ -285,7 +293,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return $json.rows.map(row=>({json:row}));"
+        "jsCode": "return $input.first().json.rows.map(row=>({json:row}));"
       },
       "id": "35000000-0000-0000-4000-8000-000000000012",
       "name": "Expand Rows for Destination",
@@ -413,7 +421,7 @@
           "convertFieldsToString": false
         },
         "options": {
-          "useAppend": true
+          "useAppend": false
         }
       },
       "id": "35000000-0000-0000-4000-8000-000000000013",
@@ -443,7 +451,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "-1000000000000",
-        "text": "={{ $json.notification }}",
+        "text": "={{ Array.from($json.notification).slice(0, 3900).join(\"\").replaceAll(\"&\", \"&amp;\").replaceAll(\"<\", \"&lt;\").replaceAll(\">\", \"&gt;\") }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML",
@@ -547,7 +555,7 @@
       "parameters": {
         "width": 496,
         "height": 1040,
-        "content": "## Track Amazon Prices and Stock with Apify, Google Sheets and Telegram\n\n### How it works\n\n1. Starts manually or on the editable schedule and creates the delivery ledger if it is missing.\n2. Reads all user settings from the numbered configuration node and validates limits before any paid request.\n3. Runs `fetch_cat/amazon-products-search-scraper` through Cloud-compatible HTTP Request nodes and downloads at most 10 public results.\n4. Normalizes stable IDs and human-readable fields, skips states already delivered, uses deterministic rules without AI, and prepares one concise destination batch.\n5. Writes the selected results to Google Sheets, sends one Telegram digest, then records item keys only after both destinations succeed. Failed deliveries remain retryable.\n\n### Setup\n\n- [ ] Add the Actor to Apify if required and create HTTP Header Auth with `Authorization: Bearer YOUR_APIFY_TOKEN`.\n- [ ] Select that credential in both Apify request nodes.\n- [ ] Connect Google Sheets and select the `Amazon tracker` tab.\n- [ ] Connect Telegram and choose the private QA destination.\n- [ ] Edit the numbered configuration node, run manually twice, and confirm the duplicate run sends nothing.\n- [ ] Publish the workflow only when you are ready to enable its schedule.\n\n### Customization\n\nChange the schedule, search inputs, threshold, result limit, destination, and digest wording without editing Code nodes. Keep live tests at 10 Actor items or fewer.",
+        "content": "## Track Amazon Prices and Stock with Apify, Google Sheets and Telegram\n\n### How it works\n\n1. Starts manually or on the editable schedule and creates the delivery ledger if it is missing.\n2. Reads all user settings from the numbered configuration node and validates limits before any paid request.\n3. Runs `fetch_cat/amazon-products-search-scraper` through Cloud-compatible HTTP Request nodes and downloads at most 10 public results.\n4. Normalizes stable IDs and human-readable fields, skips states already delivered, uses deterministic rules without AI, and prepares one concise destination batch.\n5. Writes the selected results to Google Sheets, sends one Telegram digest, then records item keys only after both destinations succeed. Failed deliveries remain retryable.\n\n### Setup\n\n- [ ] Add the Actor to Apify if required and create HTTP Header Auth with `Authorization: Bearer YOUR_APIFY_TOKEN`.\n- [ ] Select that credential in each Apify request node, including the status poll.\n- [ ] Connect Google Sheets and select the `Amazon tracker` tab.\n- [ ] Connect Telegram and choose the private QA destination.\n- [ ] Edit the numbered configuration node, run manually twice, and confirm the duplicate run sends nothing.\n- [ ] Publish the workflow only when you are ready to enable its schedule.\n\n### Customization\n\nChange the schedule, search inputs, threshold, result limit, destination, and digest wording without editing Code nodes. Keep live tests at 10 Actor items or fewer.",
         "color": 1
       },
       "id": "35000000-0000-0000-4000-8000-000000000080",
@@ -670,6 +678,104 @@
         2032,
         -160
       ]
+    },
+    {
+      "id": "35000000-0000-0000-4000-8000-000000010052",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        648
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "35000000-0000-0000-4000-8000-000000010049",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        856
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "35000000-0000-0000-4000-8000-000000010050",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -320,
+        856
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "35000000-0000-0000-4000-8000-000000010048",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "35000000-0000-0000-4000-8000-000000010051",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -320,
+        1056
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -732,7 +838,7 @@
       "main": [
         [
           {
-            "node": "Download Actor Results",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -843,6 +949,46 @@
         [
           {
             "node": "Commit Delivered Item Keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Download Actor Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

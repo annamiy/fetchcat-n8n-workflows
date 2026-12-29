@@ -54,7 +54,7 @@ Snapshot key | Snapshot at | Label | Profile | TikTok handle | Name | Followers 
 2. Connect the same Google Sheets credential and spreadsheet in all four Sheets
    nodes, selecting the tab named by each node.
 3. Create an HTTP Header Auth credential with header `Authorization` and value
-   `Bearer YOUR_APIFY_TOKEN`. Select it in both FetchCat request nodes.
+   `Bearer YOUR_APIFY_TOKEN`. Select it in each Apify request node, including the status poll.
 4. Create a Telegram bot with `@BotFather`, send `/newbot`, and follow the
    prompts. Add the bot to the destination group or start a private chat, send
    one message, and obtain the chat ID from a temporary Telegram Trigger or

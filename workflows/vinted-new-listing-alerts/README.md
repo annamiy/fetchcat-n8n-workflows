@@ -56,7 +56,7 @@ to four listings from each search and caps the combined output at 10. Numeric
 `brandIds` are more efficient because Vinted can apply several IDs in one Actor
 run.
 4. Create an HTTP Header Auth credential with header `Authorization` and value
-   `Bearer YOUR_APIFY_TOKEN`. Select it in both Apify HTTP Request nodes.
+   `Bearer YOUR_APIFY_TOKEN`. Select it in every Apify HTTP Request node, including the status poll.
 5. Connect a Telegram Bot credential in `Send New Listings to Telegram` and
    enter the private chat or group ID that should receive alerts:
    - Open `@BotFather` in Telegram, send `/newbot`, and follow its prompts.

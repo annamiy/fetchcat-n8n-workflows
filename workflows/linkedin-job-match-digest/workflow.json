@@ -154,6 +154,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -163,7 +167,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -215,7 +219,10 @@
       "position": [
         400,
         0
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -656,7 +663,7 @@
       "parameters": {
         "width": 480,
         "height": 896,
-        "content": "## LinkedIn Job Match Digest\n\n### How it works\n\n1. Starts manually or every day at noon and creates the delivery ledger if needed.\n2. Runs FetchCat LinkedIn Jobs Scraper for up to 10 jobs posted in the past 24 hours.\n3. Skips previously delivered LinkedIn job IDs and scores the remaining jobs in one OpenAI request.\n4. Saves qualified matches to Google Sheets and sends the five strongest matches to Slack.\n5. Records IDs only after both destinations succeed, keeping failed deliveries retryable.\n\n### Setup steps\n\n- [ ] Add `fetch_cat/linkedin-jobs-scraper` to your Apify account if required.\n- [ ] Create HTTP Header Auth with `Authorization: Bearer YOUR_APIFY_TOKEN` and select it in both FetchCat request nodes.\n- [ ] Connect OpenAI in 3. Score Jobs Against Your Profile.\n- [ ] Create a Jobs sheet with the documented headers, then select it in 4. Save Matches to Google Sheets.\n- [ ] Connect Slack and choose the digest channel in 5. Send Top Matches to Slack.\n- [ ] Edit keywords, location, candidate profile, threshold, and item limit in 1. Set Your Job Search.\n\n### Customization\n\nAdjust the daily schedule, search settings, score threshold, Slack message, or Google Sheets fields. Keep the item limit at 10 for the included cost controls.",
+        "content": "## LinkedIn Job Match Digest\n\n### How it works\n\n1. Starts manually or every day at noon and creates the delivery ledger if needed.\n2. Runs FetchCat LinkedIn Jobs Scraper for up to 10 jobs posted in the past 24 hours.\n3. Skips previously delivered LinkedIn job IDs and scores the remaining jobs in one OpenAI request.\n4. Saves qualified matches to Google Sheets and sends the five strongest matches to Slack.\n5. Records IDs only after both destinations succeed, keeping failed deliveries retryable.\n\n### Setup steps\n\n- [ ] Add `fetch_cat/linkedin-jobs-scraper` to your Apify account if required.\n- [ ] Create HTTP Header Auth with `Authorization: Bearer YOUR_APIFY_TOKEN` and select it in each Apify request node, including the status poll.\n- [ ] Connect OpenAI in 3. Score Jobs Against Your Profile.\n- [ ] Create a Jobs sheet with the documented headers, then select it in 4. Save Matches to Google Sheets.\n- [ ] Connect Slack and choose the digest channel in 5. Send Top Matches to Slack.\n- [ ] Edit keywords, location, candidate profile, threshold, and item limit in 1. Set Your Job Search.\n\n### Customization\n\nAdjust the daily schedule, search settings, score threshold, Slack message, or Google Sheets fields. Keep the item limit at 10 for the included cost controls.",
         "color": 1
       },
       "id": "10000000-0000-0000-4000-8000-000000000018",
@@ -779,6 +786,104 @@
         3232,
         -256
       ]
+    },
+    {
+      "id": "10000000-0000-0000-4000-8000-000000010044",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        664
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "10000000-0000-0000-4000-8000-000000010041",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        872
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "10000000-0000-0000-4000-8000-000000010042",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        400,
+        872
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "10000000-0000-0000-4000-8000-000000010040",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000000-0000-0000-4000-8000-000000010043",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        400,
+        1072
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -841,7 +946,7 @@
       "main": [
         [
           {
-            "node": "Get LinkedIn Job Results",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -985,6 +1090,46 @@
         [
           {
             "node": "Commit Delivered Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Get LinkedIn Job Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

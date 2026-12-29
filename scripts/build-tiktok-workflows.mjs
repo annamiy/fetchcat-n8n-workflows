@@ -257,7 +257,7 @@ Collect current public TikTok profile data with \`${ACTOR_SLUG}\` and save one c
 
 - [ ] [Open the public spreadsheet template](https://docs.google.com/spreadsheets/d/11sXzrv9g7rECryFt6HkWcXQxh7hpyHteuRT-cxcQZrE/edit?usp=drive_link), choose File > Make a copy, and save the copy in your Google Drive.
 - [ ] Paste up to 500 handles or profile URLs into 1. Enter TikTok Profiles.
-- [ ] Create an Apify HTTP Header Auth credential and select it in both FetchCat request nodes.
+- [ ] Create an Apify HTTP Header Auth credential and select it in each Apify request node, including the status poll.
 - [ ] Connect Google Sheets and select your copied spreadsheet and its TikTok Profiles tab in 3. Save Profiles to Google Sheets.
 - [ ] Run manually and inspect the resulting profile table, then publish the workflow to enable the daily schedule.
 
@@ -556,7 +556,7 @@ Track a reusable TikTok creator or competitor watchlist with \`${ACTOR_SLUG}\`, 
 - [ ] Create the Creators, Current Profiles, and Snapshot History tabs with the documented headers.
 - [ ] Add handles, labels, qualification limits, and alert thresholds to Creators.
 - [ ] Select the same spreadsheet and appropriate tab in all Google Sheets nodes.
-- [ ] Connect one Apify HTTP Header Auth credential to both FetchCat request nodes.
+- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.
 - [ ] Connect Telegram, run manually to create the baseline, then publish the schedule.
 
 Recent-video monitoring is intentionally excluded because TikTok exposes that data inconsistently.`, 1),

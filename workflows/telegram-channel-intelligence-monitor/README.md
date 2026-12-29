@@ -8,7 +8,7 @@ The workflow is designed for competitor monitoring, product announcements, marke
 
 1. Import `workflow.json` into n8n.
 2. Open `1. Configure Channel Intelligence` and set public channel handles, the intelligence goal, minimum score, post limits, and digest limit.
-3. Create an HTTP Header Auth credential with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it in both Apify HTTP Request nodes.
+3. Create an HTTP Header Auth credential with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it in every Apify HTTP Request node, including the status poll.
 4. Connect OpenAI in `3. Analyze Telegram Posts in One Batch`. The workflow pins `gpt-5.4-mini` and sends one request per non-empty batch, not one request per post.
 5. Copy the provided spreadsheet template. Connect Google Sheets and select its `Telegram Intelligence` tab.
 6. Create a Telegram bot with `@BotFather`: send `/newbot`, follow the prompts, paste the bot token into a new n8n Telegram credential, add the bot to the destination group or start a private chat, and send one message. Obtain the chat ID from a temporary Telegram Trigger or Telegram's `getUpdates`, then enter it in `5. Send Intelligence Digest to Telegram`.
