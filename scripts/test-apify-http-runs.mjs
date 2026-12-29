@@ -47,6 +47,15 @@ for (const slug of workflowSlugs()) {
     assert.equal(checkStatus('RUNNING')[0].json.data.status, 'RUNNING');
     assert.equal(checkStatus('READY')[0].json.data.status, 'READY');
     assert.equal(checkStatus('SUCCEEDED')[0].json.data.defaultDatasetId, 'data456');
+    assert.equal(checkStatus('SUCCEEDED', { statusMessage: 'No matching RSS trends were found.' })[0].json.data.status, 'SUCCEEDED');
+    for (const statusMessage of [
+      'Run time budget reached while saving GB rows; saved rows are kept.',
+      'Stopped at your $0.01 maximum cost per run before the first place.',
+      'Stopped at your max cost limit after 3 results',
+      'Stopped before your run timeout after 3 results'
+    ]) {
+      assert.throws(() => checkStatus('SUCCEEDED', { statusMessage }), /time or cost limit/);
+    }
     for (const status of ['FAILED', 'TIMED-OUT', 'ABORTED', 'unknown']) {
       assert.throws(() => checkStatus(status), new RegExp(status));
     }

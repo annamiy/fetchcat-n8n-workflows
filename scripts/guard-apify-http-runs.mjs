@@ -7,6 +7,11 @@ if (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {
   throw new Error('Apify did not return a valid run ID.');
 }
 if (run.status === 'SUCCEEDED') {
+  const statusMessage = String(run.statusMessage ?? '');
+  const stoppedEarly = /^(?:Run time budget reached|Stopped before your run timeout|Stopped at your (?:[$][0-9.]+ )?(?:max cost limit|maximum cost per run))/.test(statusMessage);
+  if (stoppedEarly) {
+    throw new Error('Apify run ' + id + ' reached a time or cost limit before it could finish. Check its run details before starting another.');
+  }
   if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {
     throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');
   }
