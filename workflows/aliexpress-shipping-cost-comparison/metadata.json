@@ -1,0 +1,20 @@
+{
+  "slug": "aliexpress-shipping-cost-comparison",
+  "title": "Compare AliExpress offers by price plus shipping with Apify and Slack",
+  "workflowKind": "actor-template",
+  "actorId": "b6SKra7F33G1lWdE0",
+  "actorSlug": "fetch_cat/aliexpress-products-scraper",
+  "version": "1.0.0",
+  "minimumN8nVersion": "2.47.4",
+  "apifyNodeVersion": "0.9.0",
+  "integrations": [
+    "Apify",
+    "Slack"
+  ],
+  "testLimits": {
+    "actorItems": 10,
+    "apifyBackedExecutions": 3,
+    "budgetUsd": 0.75
+  },
+  "releaseState": "development"
+}

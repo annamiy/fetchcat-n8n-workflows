@@ -1,0 +1,19 @@
+{
+  "slug": "instagram-post-format-comparison",
+  "title": "Compare Instagram post formats with Apify and a Markdown report",
+  "workflowKind": "actor-template",
+  "actorId": "IDqOPM6P8vfYZ9sgl",
+  "actorSlug": "fetch_cat/instagram-profile-posts-scraper",
+  "version": "1.0.0",
+  "minimumN8nVersion": "2.47.4",
+  "apifyNodeVersion": "0.9.0",
+  "integrations": [
+    "Apify"
+  ],
+  "testLimits": {
+    "actorItems": 10,
+    "apifyBackedExecutions": 3,
+    "budgetUsd": 0.75
+  },
+  "releaseState": "development"
+}

@@ -1,0 +1,232 @@
+{
+  "name": "Compare Instagram post formats with Apify and a Markdown report",
+  "nodes": [
+    {
+      "id": "88000003-0000-4000-8000-000000000001",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000002",
+      "name": "1. Configure Research",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "handles",
+              "name": "handles",
+              "value": "instagram, creators",
+              "type": "string"
+            },
+            {
+              "id": "maxItems",
+              "name": "maxItems",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "maxCostUsd",
+              "name": "maxCostUsd",
+              "value": 0.25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000003",
+      "name": "Validate research settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "function limits(value) {\n  const maxItems = Number(value.maxItems);\n  const maxCostUsd = Number(value.maxCostUsd);\n  if (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 10) throw new Error('Choose a result limit from 1 to 10.');\n  if (!Number.isFinite(maxCostUsd) || maxCostUsd <= 0 || maxCostUsd > 1) throw new Error('Choose an Apify cost cap greater than $0 and at most $1.');\n  return { maxItems, maxCostUsd };\n}\nreturn (function instagramInput() {\n  const settings = $input.first().json;\n  const { maxItems, maxCostUsd } = limits(settings);\n  const handles = String(settings.handles ?? '').split(',').map((s) => s.trim().replace(/^@/, '').toLowerCase());\n  if (new Set(handles).size !== 2 || handles.length !== 2 || handles.some((handle) => !/^[a-z0-9_][a-z0-9_.]{0,29}$/.test(handle))) {\n    throw new Error('Enter two different public Instagram handles separated by a comma.');\n  }\n  if (maxItems < 2) throw new Error('Allow at least two posts to compare two profiles.');\n  return [{ json: { maxCostUsd, handles, actorInput: {\n    profileUrlsOrHandles: handles, maxProfiles: 2, maxPostsPerProfile: Math.floor(maxItems / 2),\n    includePosts: true, includeReels: true, skipPinnedPosts: true\n  } } }];\n})();"
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000004",
+      "name": "Collect Public Results with Apify",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "resource": "Actors",
+        "operation": "Run actor and get dataset",
+        "actorSource": "store",
+        "actorId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IDqOPM6P8vfYZ9sgl"
+        },
+        "actorInputMode": "json",
+        "customBody": "={{ JSON.stringify($json.actorInput) }}",
+        "maxTotalChargeUsd": "={{ $json.maxCostUsd }}",
+        "timeout": 240,
+        "authentication": "apifyApi"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000005",
+      "name": "Compare Formats and Median Likes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return (function compareFormats() {\n  const { handles } = $('Validate research settings').first().json;\n  const groups = new Map(handles.map((handle) => [handle, new Map()]));\n  const errors = new Set();\n  for (const { json: post } of $input.all()) {\n    const handle = String(post.username ?? '').toLowerCase();\n    if (post.isError || post.errorCode) {\n      if (!groups.has(handle)) throw new Error('Instagram returned an error without a recognized profile.');\n      errors.add(handle);\n      continue;\n    }\n    if (!groups.has(handle) || !post.postId || post.isPinned || !Number.isFinite(Date.parse(post.timestamp))) continue;\n    const posts = groups.get(handle);\n    if (!posts.has(post.postId)) posts.set(post.postId, post);\n  }\n  const report = ['# Recent Instagram post formats', '', 'Counts cover only the returned posts. A missing engagement count is omitted from its median.', ''];\n  const labels = new Map([['reel', 'Reels'], ['video', 'Videos'], ['carousel', 'Carousels'], ['sidecar', 'Carousels'], ['image', 'Images'], ['photo', 'Images']]);\n  for (const handle of handles) {\n    report.push(`## @${handle}`, '');\n    const posts = [...groups.get(handle).values()];\n    if (errors.has(handle) || !posts.length) {\n      report.push(errors.has(handle) ? 'Profile collection returned an error. Format comparison withheld for this profile.' : 'No usable unpinned posts in this sample.', '');\n      continue;\n    }\n    const formats = new Map();\n    for (const post of posts) {\n      const label = labels.get(String(post.productType ?? '').toLowerCase()) ?? labels.get(String(post.type ?? '').toLowerCase()) ?? 'Other';\n      const previous = formats.get(label) ?? { count: 0, likes: [] };\n      previous.count += 1;\n      if (Number.isFinite(post.likesCount) && post.likesCount >= 0) previous.likes.push(post.likesCount);\n      formats.set(label, previous);\n    }\n    report.push('| Format | Posts | Median likes (known counts) |', '| --- | ---: | ---: |');\n    for (const [label, { count, likes }] of [...formats].sort(([a], [b]) => a.localeCompare(b))) {\n      likes.sort((a, b) => a - b);\n      const mid = Math.floor(likes.length / 2);\n      const median = likes.length ? (likes[mid] + likes[Math.floor((likes.length - 1) / 2)]) / 2 : 'Unavailable';\n      report.push(`| ${label} | ${count} | ${median} |`);\n    }\n    report.push('');\n  }\n  return [{ json: { report: report.join('\\n') } }];\n})();"
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000006",
+      "name": "Download Instagram Markdown Report",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "report",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "instagram-post-formats.md"
+        }
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000020",
+      "name": "Workflow Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -600,
+        -260
+      ],
+      "parameters": {
+        "width": 480,
+        "height": 850,
+        "content": "## Compare Instagram post formats with Apify and a Markdown report\n\nCompare the recent format mix of two public Instagram profiles in a Markdown report.\n\n### How it works\n\nGroups up to five unpinned posts per profile by format, counts distinct posts, and calculates median likes only on visible counts. Each profile gets a separate section.\nThe manual trigger starts one bounded Apify run. The Apify node waits for a successful run before passing its dataset to the report. An Actor error stops the workflow.\n\n### Setup\n\n1. Import the JSON into n8n and install the verified Apify node if prompted.\n2. Add [instagram-profile-posts-scraper](https://apify.com/fetch_cat/instagram-profile-posts-scraper) to your Apify account and select your Apify credential.\n3. Open **1. Configure Research**. Enter two public handles separated by a comma and choose a result and cost cap. After a run, download the Markdown file from the final node’s binary output.\n\n### Good to know\n\nThe report describes a small sample. It cannot establish overall engagement or why a format performed better. Profiles with explicit collection errors get a status message instead of a comparison.\nThe workflow starts only when run manually. Apify charges apply subject to the configured per-run cap.",
+        "color": 1
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000021",
+      "name": "Set Up Research",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        -220
+      ],
+      "parameters": {
+        "width": 672,
+        "height": 400,
+        "content": "## Set up the search\n\nUse the numbered settings node. Validation stops incorrect input before Apify starts.",
+        "color": 7
+      }
+    },
+    {
+      "id": "88000003-0000-4000-8000-000000000022",
+      "name": "Collect and Prepare Results",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -220
+      ],
+      "parameters": {
+        "width": 672,
+        "height": 400,
+        "content": "## Collect and prepare results\n\nWait for the Actor dataset and produce the report from available fields.",
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "1. Configure Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Configure Research": {
+      "main": [
+        [
+          {
+            "node": "Validate research settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate research settings": {
+      "main": [
+        [
+          {
+            "node": "Collect Public Results with Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Public Results with Apify": {
+      "main": [
+        [
+          {
+            "node": "Compare Formats and Median Likes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Formats and Median Likes": {
+      "main": [
+        [
+          {
+            "node": "Download Instagram Markdown Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon"
+  }
+}

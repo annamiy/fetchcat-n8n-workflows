@@ -1,0 +1,41 @@
+{
+  "description": "Synthetic rows based on the saved Built In 0.1.66 output shape. Exercises disclosed and missing salary, repeated job IDs, and literal CSV cells.",
+  "items": [
+    {
+      "jobId": "role-1",
+      "title": "=Lead developer",
+      "companyName": "Example Studio",
+      "jobUrl": "https://builtin.com/job/example/123",
+      "postedDate": "2026-12-27",
+      "salaryCurrency": "USD",
+      "salaryPeriod": "YEAR",
+      "salaryMin": 138000,
+      "salaryMax": 162000
+    },
+    {
+      "jobId": "role-1",
+      "title": "Duplicate",
+      "jobUrl": "https://builtin.com/job/example/123",
+      "salaryCurrency": "USD",
+      "salaryPeriod": "YEAR",
+      "salaryMin": 140000
+    },
+    {
+      "jobId": "role-2",
+      "title": "Undisclosed minimum",
+      "jobUrl": "https://builtin.com/job/example/456",
+      "salaryMin": null,
+      "salaryMax": null,
+      "salaryCurrency": null,
+      "salaryPeriod": null
+    },
+    {
+      "jobId": "role-3",
+      "title": "Hourly",
+      "jobUrl": "https://builtin.com/job/example/789",
+      "salaryCurrency": "USD",
+      "salaryPeriod": "HOUR",
+      "salaryMin": 50
+    }
+  ]
+}

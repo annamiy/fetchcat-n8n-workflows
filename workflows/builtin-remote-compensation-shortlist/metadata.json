@@ -1,0 +1,19 @@
+{
+  "slug": "builtin-remote-compensation-shortlist",
+  "title": "Find remote Built In jobs that meet your salary floor with Apify",
+  "workflowKind": "actor-template",
+  "actorId": "3A6bv9mduBwTV3F9x",
+  "actorSlug": "fetch_cat/builtin-jobs-scraper",
+  "version": "1.0.0",
+  "minimumN8nVersion": "2.47.4",
+  "apifyNodeVersion": "0.9.0",
+  "integrations": [
+    "Apify"
+  ],
+  "testLimits": {
+    "actorItems": 10,
+    "apifyBackedExecutions": 3,
+    "budgetUsd": 0.75
+  },
+  "releaseState": "development"
+}

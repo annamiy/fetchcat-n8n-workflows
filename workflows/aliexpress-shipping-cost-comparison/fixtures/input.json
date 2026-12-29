@@ -1,0 +1,45 @@
+{
+  "description": "Synthetic rows based on the saved AliExpress 0.1.67 output shape. Includes explicit free shipping, USD shipping, missing shipping and duplicate listings.",
+  "items": [
+    {
+      "productId": "123",
+      "title": "USB C Cable <3",
+      "productUrl": "https://www.aliexpress.com/item/123.html",
+      "price": 4.5,
+      "shippingPrice": "US $1.75",
+      "currency": "USD"
+    },
+    {
+      "productId": "128",
+      "title": "USB C Cable (long)",
+      "productUrl": "https://www.aliexpress.com/item/128.html",
+      "price": 5,
+      "shippingPrice": "Free shipping",
+      "currency": "USD"
+    },
+    {
+      "productId": "123",
+      "title": "Duplicate",
+      "productUrl": "https://www.aliexpress.com/item/123.html",
+      "price": 6,
+      "shippingPrice": "Free shipping",
+      "currency": "USD"
+    },
+    {
+      "productId": "127",
+      "title": "Shipping unknown",
+      "productUrl": "https://www.aliexpress.com/item/127.html",
+      "price": 1,
+      "shippingPrice": null,
+      "currency": "USD"
+    },
+    {
+      "productId": "129",
+      "title": "Incomparable currency",
+      "productUrl": "https://www.aliexpress.com/item/129.html",
+      "price": 1,
+      "shippingPrice": "Free shipping",
+      "currency": "EUR"
+    }
+  ]
+}

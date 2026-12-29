@@ -1,0 +1,16 @@
+{
+  "assertions": [
+    {
+      "field": "rows",
+      "value": 1
+    },
+    {
+      "field": "title",
+      "value": "'=Lead developer"
+    },
+    {
+      "field": "minimum",
+      "value": 138000
+    }
+  ]
+}

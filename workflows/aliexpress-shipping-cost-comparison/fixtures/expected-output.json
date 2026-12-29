@@ -1,0 +1,19 @@
+{
+  "assertions": [
+    {
+      "field": "comparableOffers",
+      "value": 2
+    },
+    {
+      "field": "unknownOffers",
+      "value": 2
+    },
+    {
+      "field": "totals",
+      "value": [
+        "$5.00",
+        "$6.00"
+      ]
+    }
+  ]
+}
