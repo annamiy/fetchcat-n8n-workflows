@@ -10,7 +10,7 @@ The workflow has a manual trigger and a daily noon trigger. It is inactive on
 import and works on n8n Cloud and self-hosted n8n.
 
 The canvas follows n8n's template annotation standard: one yellow overview
-with setup checkboxes and seven white notes surrounding the logical node groups.
+with setup checkboxes and white notes around the working steps.
 
 ## Setup
 
@@ -20,7 +20,7 @@ with setup checkboxes and seven white notes surrounding the logical node groups.
 3. Open the [FetchCat LinkedIn Jobs Scraper](https://apify.com/fetch_cat/linkedin-jobs-scraper)
    and add it to your Apify account if required. Create an HTTP Header Auth credential whose header is
    `Authorization` and value is `Bearer YOUR_APIFY_TOKEN`. Select it in
-   `2. Find Recent LinkedIn Jobs`.
+   `2. Find Recent LinkedIn Jobs`, `Poll Apify run`, and `Get LinkedIn Job Results`.
 4. Connect OpenAI to `3. Score Jobs Against Your Profile`.
 5. Create a Google Sheet with a `Jobs` tab containing `Job title`, `Company`,
    `Location`, `Posted at`, `Job`, `Match score`, `Why it matches`, `Added at`,
@@ -39,7 +39,8 @@ HTTP Request node with `@apify/n8n-nodes-apify`, but this is not necessary.
 flowchart LR
   T[Manual or noon trigger] --> L[Create or reuse ledger]
   L --> C[1. Set Your Job Search]
-  C --> A[Run FetchCat LinkedIn Jobs Scraper]
+  C --> R[Read recently delivered IDs]
+  R --> A[Run FetchCat LinkedIn Jobs Scraper]
   A --> D[Skip delivered job IDs]
   D --> O[One strict AI batch score]
   O --> F[Validate and filter]
@@ -49,6 +50,7 @@ flowchart LR
 ```
 
 - Actor input is fixed to `past24h`, newest first, and at most 10 jobs.
+- The workflow passes the 1,000 most recent delivery records as a bounded list of valid, unique LinkedIn job IDs, filtering them before Actor detail collection. It also checks the delivery ledger after collection.
 - Descriptions are capped before OpenAI processing.
 - Batch validation fails closed unless OpenAI returns exactly one result for
   every supplied LinkedIn job ID.

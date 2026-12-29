@@ -217,7 +217,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const places=$('Download Actor Results').all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]); const domains=[...new Set(places.map(p=>String(p.website||'').trim()).filter(Boolean))].slice(0,10); return [{json:{actorInput:{domains,maxPagesPerDomain:5,crawlDepth:1,includeSitemap:false,sameDomainOnly:true,includePhones:true,includeSocialLinks:true,validateMx:false,proxyConfiguration:{useApifyProxy:false}}}}];"
+        "jsCode": "const places=$input.all().map(({json})=>json); const domains=[...new Set(places.map(p=>String(p.website||'').trim()).filter(Boolean))].slice(0,10); return [{json:{actorInput:{domains,maxPagesPerDomain:5,crawlDepth:1,includeSitemap:false,sameDomainOnly:true,includePhones:true,includeSocialLinks:true,validateMx:false,proxyConfiguration:{useApifyProxy:false}}}}];"
       },
       "id": "31000000-0000-0000-4000-8000-000000000050",
       "name": "Build Secondary Actor Input",
@@ -321,7 +321,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const rows=$input.all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]); const places=$('Download Actor Results').all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]).slice(0,10); const serial=d=>new Date(d||Date.now()).getTime()/86400000+25569; const host=v=>{try{return new URL(String(v).startsWith('http')?v:'https://'+v).hostname.replace(/^www./,'')}catch{return String(v||'').replace(/^www./,'')}}; const contacts=new Map(rows.filter(r=>r.domain).map(r=>[host(r.domain),r])); return places.filter(p=>p.googleMapsUrl&&p.title).map(p=>{const c=contacts.get(host(p.website))||{}; const emails=Array.isArray(c.emails)?c.emails.join(', '):String(c.email||''); const phones=Array.isArray(c.phones)?c.phones.join(', '):String(c.phone||p.phone||''); return {json:{itemKey:String(p.googleMapsUrl),title:String(p.title),source:String(p.category||p.address||''),metric:[p.rating?('Rating '+p.rating):'',p.reviewCount?('Reviews '+p.reviewCount):''].filter(Boolean).join(' | '),status:emails?'Public email found':(p.website?'Website found':'No website'),summary:[emails,phones,p.website].filter(Boolean).join(' | '),url:String(p.googleMapsUrl),observedAt:serial(p.scrapedAt)}};});"
+        "jsCode": "const rows=$input.all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]); const places=$('Keep Unseen Places for Enrichment').all().map(({json})=>json); const serial=d=>new Date(d||Date.now()).getTime()/86400000+25569; const host=v=>{try{return new URL(String(v).startsWith('http')?v:'https://'+v).hostname.replace(/^www./,'')}catch{return String(v||'').replace(/^www./,'')}}; const contacts=new Map(rows.filter(r=>r.domain).map(r=>[host(r.domain),r])); return places.filter(p=>p.googleMapsUrl&&p.title).map(p=>{const c=contacts.get(host(p.website))||{}; const emails=Array.isArray(c.emails)?[...new Set(c.emails.map(e=>typeof e==='string'?e:e?.normalizedEmail||e?.email).filter(Boolean))].join(', '):String(c.email||''); const contactPhones=Array.isArray(c.phones)?[...new Set(c.phones.map(v=>typeof v==='string'?v:v?.phoneE164||v?.phoneRaw).filter(Boolean))].join(', '):String(c.phone||''); const phones=contactPhones||p.phone||''; return {json:{itemKey:String(p.googleMapsUrl),title:String(p.title),source:String(p.category||p.address||''),metric:[p.rating?('Rating '+p.rating):'',p.reviewCount?('Reviews '+p.reviewCount):''].filter(Boolean).join(' | '),status:emails?'Public email found':(p.website?'Website found':'No website'),summary:[emails,phones,p.website].filter(Boolean).join(' | '),url:String(p.googleMapsUrl),observedAt:serial(p.scrapedAt)}};});"
       },
       "id": "31000000-0000-0000-4000-8000-000000000008",
       "name": "Normalize Public Results",
@@ -804,6 +804,53 @@
     },
     {
       "parameters": {
+        "jsCode": "const rows=$input.all().flatMap(({json})=>Array.isArray(json)?json:[json]); const places=new Map(); for(const row of rows){ if(!row?.googleMapsUrl||!row.title||places.has(row.googleMapsUrl)) continue; places.set(row.googleMapsUrl,{...row,itemKey:String(row.googleMapsUrl)}); } return [...places.values()].map(json=>({json}));"
+      },
+      "id": "31000000-0000-0000-4000-8000-000000000055",
+      "name": "Prepare Unique Place Keys",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "FetchCat Delivery Ledger"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "workflowSlug",
+              "condition": "eq",
+              "keyValue": "google-maps-lead-enrichment"
+            },
+            {
+              "keyName": "itemKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.itemKey }}"
+            }
+          ]
+        }
+      },
+      "id": "31000000-0000-0000-4000-8000-000000000056",
+      "name": "Keep Unseen Places for Enrichment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -320,
+        208
+      ]
+    },
+    {
+      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -861,7 +908,7 @@
         856
       ],
       "parameters": {
-        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  const statusMessage = String(run.statusMessage ?? '');\n  const stoppedEarly = /^(?:Run time budget reached|Stopped before your run timeout|Stopped at your (?:[$][0-9.]+ )?(?:max cost limit|maximum cost per run))/.test(statusMessage);\n  if (stoppedEarly) {\n    throw new Error('Apify run ' + id + ' reached a time or cost limit before it could finish. Check its run details before starting another.');\n  }\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
       }
     },
     {
@@ -959,7 +1006,7 @@
         1448
       ],
       "parameters": {
-        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  const statusMessage = String(run.statusMessage ?? '');\n  const stoppedEarly = /^(?:Run time budget reached|Stopped before your run timeout|Stopped at your (?:[$][0-9.]+ )?(?:max cost limit|maximum cost per run))/.test(statusMessage);\n  if (stoppedEarly) {\n    throw new Error('Apify run ' + id + ' reached a time or cost limit before it could finish. Check its run details before starting another.');\n  }\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
       }
     },
     {
@@ -1121,17 +1168,6 @@
         ]
       ]
     },
-    "Download Actor Results": {
-      "main": [
-        [
-          {
-            "node": "Build Secondary Actor Input",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Run fetch_cat/website-contact-finder": {
       "main": [
         [
@@ -1148,6 +1184,39 @@
         [
           {
             "node": "Normalize Public Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Actor Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare Unique Place Keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Unique Place Keys": {
+      "main": [
+        [
+          {
+            "node": "Keep Unseen Places for Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Unseen Places for Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Build Secondary Actor Input",
             "type": "main",
             "index": 0
           }
