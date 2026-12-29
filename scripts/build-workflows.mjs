@@ -3,6 +3,7 @@ import { readJson, workflowPath, writeJson } from './lib.mjs';
 import { buildTikTokDefinitions } from './build-tiktok-workflows.mjs';
 import { buildTelegramDefinitions } from './build-telegram-workflows.mjs';
 import { buildDemandWorkflowDefinitions } from './build-demand-workflows.mjs';
+import { guardApifyHttpRuns } from './guard-apify-http-runs.mjs';
 
 const OPENAI_MODEL = 'gpt-5.4-mini';
 
@@ -496,7 +497,7 @@ return [{ json: {
 ### Setup steps
 
 - [ ] Add \`fetch_cat/linkedin-jobs-scraper\` to your Apify account if required.
-- [ ] Create HTTP Header Auth with \`Authorization: Bearer YOUR_APIFY_TOKEN\` and select it in both FetchCat request nodes.
+- [ ] Create HTTP Header Auth with \`Authorization: Bearer YOUR_APIFY_TOKEN\` and select it in each Apify request node, including the status poll.
 - [ ] Connect OpenAI in 3. Score Jobs Against Your Profile.
 - [ ] Create a Jobs sheet with the documented headers, then select it in 4. Save Matches to Google Sheets.
 - [ ] Connect Slack and choose the digest channel in 5. Send Top Matches to Slack.
@@ -1506,7 +1507,7 @@ return messages;`
     jsCode: String.raw`return $('Build Telegram Alert Batch').first().json.listings.map((listing) => ({ json: { workflowSlug: 'vinted-new-listing-alerts', itemKey: listing.itemKey } }));`
   }),
   node('50000000-', 20, 'Record Delivered Listings', 'n8n-nodes-base.dataTable', 1.1, [2000, 416], ledgerInsertParameters('Telegram')),
-  sticky('50000000-', 21, 'Workflow Overview', [-2448, -256], 480, 960, '## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Sends readable Telegram alerts and records IDs only after delivery succeeds.\n\n### Setup\n\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to both FetchCat HTTP Request nodes.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.' , 1),
+  sticky('50000000-', 21, 'Workflow Overview', [-2448, -256], 480, 960, '## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Sends readable Telegram alerts and records IDs only after delivery succeeds.\n\n### Setup\n\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.' , 1),
   sticky('50000000-', 22, 'Trigger Workflow', [-1888, -256], 240, 624, '## Trigger the monitor\n\nStarts manually for testing or on the editable hourly schedule.'),
   sticky('50000000-', 23, 'Initialize and Configure Search', [-1616, -208], 1152, 480, '## Initialize and configure search\n\nCreates the delivery ledger, reads the saved-search parameters, validates every value, and builds one focused Actor input per brand name. A size such as `M`, `38`, or `10` matches Vinted\'s combined value `M / 38 / 10`.'),
   sticky('50000000-', 24, 'Execute Search', [-208, -240], 432, 416, '## Execute the FetchCat search\n\nStarts `fetch_cat/vinted-search-scraper` through Apify and downloads the completed dataset.'),
@@ -1680,7 +1681,7 @@ const definitions = [
 ];
 
 for (const definition of definitions) {
-  writeJson(workflowPath(definition.slug), definition.workflow);
+  writeJson(workflowPath(definition.slug), guardApifyHttpRuns(definition.workflow));
   // Release facts (live template id, submission date) are recorded by the
   // Publisher after build; a rebuild keeps them instead of resetting the state.
   const metadataFile = workflowPath(definition.slug, 'metadata.json');

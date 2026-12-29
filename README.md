@@ -4,6 +4,11 @@ Production-minded n8n workflow templates for FetchCat Apify Actors. Every templa
 is stored as sanitized JSON, includes synthetic fixtures and expected assertions,
 and is designed to fail closed before writing to an external service.
 
+Browse the [FetchCat n8n catalog](https://fetchcat.dev/n8n/) for published
+templates and their scrapers. For an import from this repository, follow
+the setup in the workflow folder. HTTP-based workflows that use a status poll
+need the same Apify credential on the run, poll and dataset nodes.
+
 ## Workflows
 
 Choose **Open in n8n** for a listed template, or open a workflow folder for

@@ -21,7 +21,7 @@
     "execute": "node scripts/n8n-cli.mjs execute",
     "export": "node scripts/n8n-cli.mjs export",
     "package": "node scripts/package.mjs",
-    "check": "npm run build && git diff --exit-code && npm run test:sanitize && npm run validate && npm run test:pinterest && npm run test:tiktok && npm run test:telegram && npm run test:demand && npm run test:vinted && npm run test:youtube-breakouts && npm run test:github-alerts && npm run test:creator-portal && npm run test:sheet-style",
+    "check": "npm run build && git diff --exit-code && npm run test:sanitize && npm run validate && node scripts/test-apify-http-runs.mjs && npm run test:pinterest && npm run test:tiktok && npm run test:telegram && npm run test:demand && npm run test:vinted && npm run test:youtube-breakouts && npm run test:github-alerts && npm run test:creator-portal && npm run test:sheet-style",
     "test:youtube-breakouts": "node scripts/test-youtube-niche-breakout-finder.mjs",
     "test:github-alerts": "node scripts/test-github-dependency-issue-risk-alerts.mjs",
     "test:creator-portal": "node scripts/test-creator-portal.mjs",

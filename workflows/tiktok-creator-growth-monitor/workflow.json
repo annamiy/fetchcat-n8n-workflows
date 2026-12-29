@@ -96,6 +96,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -105,7 +109,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -157,7 +161,10 @@
       "position": [
         -1088,
         80
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -774,7 +781,7 @@
       "parameters": {
         "width": 480,
         "height": 1040,
-        "content": "## Monitor TikTok Creator Growth\n\nTrack a reusable TikTok creator or competitor watchlist with `fetch_cat/tiktok-profile-scraper`, Google Sheets, and Telegram. The workflow works on n8n Cloud or self-hosted n8n and uses deterministic thresholds rather than an AI model.\n\n### How it works\n\n1. Starts manually or every Monday at 09:00.\n2. Reads active creators and alert thresholds from the Creators sheet.\n3. Scrapes every profile in one efficient FetchCat Actor run.\n4. Compares current followers, likes, videos, and qualification with the previous snapshot.\n5. Sends a Telegram baseline on the first run and later alerts only for meaningful growth, decline, or qualification changes.\n6. Appends dated history and updates the latest profile table after successful alert delivery.\n\n### Setup\n\n- [ ] Create the Creators, Current Profiles, and Snapshot History tabs with the documented headers.\n- [ ] Add handles, labels, qualification limits, and alert thresholds to Creators.\n- [ ] Select the same spreadsheet and appropriate tab in all Google Sheets nodes.\n- [ ] Connect one Apify HTTP Header Auth credential to both FetchCat request nodes.\n- [ ] Connect Telegram, run manually to create the baseline, then publish the schedule.\n\nRecent-video monitoring is intentionally excluded because TikTok exposes that data inconsistently.",
+        "content": "## Monitor TikTok Creator Growth\n\nTrack a reusable TikTok creator or competitor watchlist with `fetch_cat/tiktok-profile-scraper`, Google Sheets, and Telegram. The workflow works on n8n Cloud or self-hosted n8n and uses deterministic thresholds rather than an AI model.\n\n### How it works\n\n1. Starts manually or every Monday at 09:00.\n2. Reads active creators and alert thresholds from the Creators sheet.\n3. Scrapes every profile in one efficient FetchCat Actor run.\n4. Compares current followers, likes, videos, and qualification with the previous snapshot.\n5. Sends a Telegram baseline on the first run and later alerts only for meaningful growth, decline, or qualification changes.\n6. Appends dated history and updates the latest profile table after successful alert delivery.\n\n### Setup\n\n- [ ] Create the Creators, Current Profiles, and Snapshot History tabs with the documented headers.\n- [ ] Add handles, labels, qualification limits, and alert thresholds to Creators.\n- [ ] Select the same spreadsheet and appropriate tab in all Google Sheets nodes.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect Telegram, run manually to create the baseline, then publish the schedule.\n\nRecent-video monitoring is intentionally excluded because TikTok exposes that data inconsistently.",
         "color": 1
       },
       "id": "61000000-0000-0000-4000-8000-000000000030",
@@ -881,6 +888,104 @@
         1264,
         -280
       ]
+    },
+    {
+      "id": "61000000-0000-0000-4000-8000-000000010044",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1376,
+        684
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "61000000-0000-0000-4000-8000-000000010041",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1328,
+        892
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "61000000-0000-0000-4000-8000-000000010042",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1088,
+        892
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "61000000-0000-0000-4000-8000-000000010040",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "61000000-0000-0000-4000-8000-000000010043",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1088,
+        1092
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -932,7 +1037,7 @@
       "main": [
         [
           {
-            "node": "Download Current TikTok Profiles",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -1072,6 +1177,46 @@
         [
           {
             "node": "Creator Monitor Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Download Current TikTok Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

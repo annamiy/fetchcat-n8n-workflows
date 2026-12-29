@@ -15,7 +15,7 @@ This n8n template uses [fetch_cat/product-hunt-scraper](https://apify.com/fetch_
 
 1. Import `workflow.json` into n8n.
 2. Open `1. Configure This Workflow` and replace the example search values.
-3. In Apify, create an API token. In n8n create **HTTP Header Auth** with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`, then select it in both Apify HTTP Request nodes.
+3. In Apify, create an API token. In n8n create **HTTP Header Auth** with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`, then select it in each Apify HTTP Request node, including each status poll.
 4. Connect OpenAI in `3. Analyze Results in One Batch`.
 5. Create or copy a Notion database with Name, Item key, Source, Metric, Insight, Recommended action, and Link properties, then select it in the Notion node.
 6. Connect Slack and choose the destination channel or chat.

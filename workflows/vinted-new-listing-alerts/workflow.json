@@ -201,6 +201,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -210,7 +214,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -262,7 +266,11 @@
       "position": [
         80,
         12
-      ]
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -492,7 +500,7 @@
       "parameters": {
         "width": 480,
         "height": 960,
-        "content": "## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Sends readable Telegram alerts and records IDs only after delivery succeeds.\n\n### Setup\n\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to both FetchCat HTTP Request nodes.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.",
+        "content": "## Vinted New-Listing Alerts to Telegram\n\nMonitor a focused public Vinted search and receive Telegram alerts for matching listings that have not been delivered before. This workflow runs `fetch_cat/vinted-search-scraper` through Apify, works on n8n Cloud or self-hosted n8n, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or on the editable hourly schedule.\n2. Validates the marketplace, query, audience, price, brand, size, color labels, and result limit.\n3. Runs focused FetchCat searches and downloads the newest Vinted listings.\n4. Filters results and removes listing IDs already present in the delivery ledger.\n5. Sends readable Telegram alerts and records IDs only after delivery succeeds.\n\n### Setup\n\n- [ ] Edit `Set Vinted Search Parameters` for your marketplace and saved-search criteria.\n- [ ] Connect one Apify HTTP Header Auth credential to each Apify request node, including the status poll.\n- [ ] Connect a Telegram Bot credential and choose the destination chat.\n- [ ] Adjust `Hourly Alert Trigger` when a different interval is worth the extra executions.\n- [ ] Run manually, confirm the current matches arrive, then publish the workflow.",
         "color": 1
       },
       "id": "50000000-0000-0000-4000-8000-000000000021",
@@ -599,6 +607,118 @@
         1664,
         160
       ]
+    },
+    {
+      "id": "50000000-0000-0000-4000-8000-000000010068",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        728
+      ],
+      "parameters": {
+        "width": 672,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "50000000-0000-0000-4000-8000-000000010065",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        936
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "50000000-0000-0000-4000-8000-000000010066",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        80,
+        936
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "50000000-0000-0000-4000-8000-000000010064",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "50000000-0000-0000-4000-8000-000000010067",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        80,
+        1136
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "50000000-0000-0000-4000-8000-000000010069",
+      "name": "Collect completed Vinted searches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        320,
+        936
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -672,7 +792,7 @@
       "main": [
         [
           {
-            "node": "Download Vinted Search Results",
+            "node": "Collect completed Vinted searches",
             "type": "main",
             "index": 0
           }
@@ -768,6 +888,64 @@
         [
           {
             "node": "Record Delivered Listings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect completed Vinted searches": {
+      "main": [
+        [
+          {
+            "node": "Download Vinted Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate Apify run status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Collect completed Vinted searches",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

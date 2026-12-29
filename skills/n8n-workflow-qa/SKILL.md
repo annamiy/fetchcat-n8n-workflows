@@ -34,6 +34,10 @@ QA` with a full commit SHA.
    validator's scan).
 2. **Review as an n8n reviewer would:**
    - the yellow note has 100–300 words with How it works and Setup;
+   - run the documented settings against saved input and compare precise claims
+     (item counts, text truncation, dedupe keys, source fields and destination
+     order) with the resulting payload. Check the same claims in both sticky
+     notes and screenshots, the README and the Creator draft;
    - every node sits inside a white section note, and node names are descriptive;
    - all settings are in one Set node and no Code edits are needed;
    - the title is in verb–outcome–apps form;

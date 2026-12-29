@@ -10,6 +10,7 @@
 // Usage:
 //   node scripts/creator-portal.mjs status [--json]
 //   node scripts/creator-portal.mjs submit <slug> --issue APIA-N --approval <cardId> [--dry-run]
+//   node scripts/creator-portal.mjs resume <slug> <templateId> --issue APIA-N --approval <cardId> [--dry-run]
 //   node scripts/creator-portal.mjs feedback <templateId>
 //   node scripts/creator-portal.mjs resubmit <slug> <templateId> --issue APIA-N --approval <cardId> [--dry-run]
 //     (a fixed version of a template n8n sent back: changes_needed or rejected)
@@ -169,12 +170,40 @@ async function waitForAiReview(token, id, log) {
   return call(token, 'GET', `/api/workflows/my/${id}`);
 }
 
+const reviewerStopped = (state) => ['changes_needed', 'rejected'].includes(state);
+
+async function finishSubmission(token, payload, item, summary) {
+  const id = item.id ?? summary.templateId;
+  const feedback = summarizeFeedback(item.aiFeedback);
+  const review = { ...summary, templateId: id, reviewStatus: item.reviewStatus, feedback };
+  if (['in_review', 'published'].includes(item.reviewStatus)) {
+    return { ...review, submittedForHumanReview: true };
+  }
+  if (reviewerStopped(item.reviewStatus) || feedback?.aiDecision === false) {
+    return { ...review, submittedForHumanReview: false };
+  }
+  if (feedback?.aiDecision !== true && item.reviewStatus !== 'pending') {
+    return { ...review, submittedForHumanReview: false, resumeExisting: true };
+  }
+
+  await call(token, 'PUT', `/api/workflows/${id}`, { ...payload, price: null, purchaseUrl: null });
+  const final = await call(token, 'GET', `/api/workflows/my/${id}`);
+  const submittedForHumanReview = ['in_review', 'published'].includes(final.reviewStatus);
+  return {
+    ...review,
+    reviewStatus: final.reviewStatus,
+    feedback: summarizeFeedback(final.aiFeedback) ?? feedback,
+    submittedForHumanReview,
+    resumeExisting: !submittedForHumanReview && !reviewerStopped(final.reviewStatus)
+  };
+}
+
 export async function submit(token, slug, { dryRun = false, log = (m) => console.error(m) } = {}) {
   const { payload, errors } = buildSubmission(slug);
   if (errors.length) throw new Error(`${slug}: ${errors.join('; ')}`);
   const mine = await listMine(token);
   const existing = mine.find((w) => w.name === payload.name);
-  if (existing) throw new Error(`a template named "${payload.name}" already exists in the portal (id ${existing.id}, ${existing.reviewStatus}); reconcile instead of submitting again`);
+  if (existing) throw new Error(`a template named "${payload.name}" already exists in the portal (id ${existing.id}, ${existing.reviewStatus}); use resume after checking the payload against the approved template`);
   const busy = inReview(mine);
   const summary = { slug, name: payload.name, descriptionChars: payload.description.length, nodes: payload.workflow.nodes.length, inReview: busy.length };
   if (busy.length >= IN_REVIEW_LIMIT) throw new LimitError(`${busy.length} templates are in review (limit ${IN_REVIEW_LIMIT}): ${busy.map((w) => w.id).join(', ')}`);
@@ -185,13 +214,17 @@ export async function submit(token, slug, { dryRun = false, log = (m) => console
   if (!id) throw new Error('the portal did not return a template id');
   log(`created template ${id}; AI review started`);
   const reviewed = await waitForAiReview(token, id, log);
-  const feedback = summarizeFeedback(reviewed.aiFeedback);
-  if (reviewed.reviewStatus === 'changes_needed') {
-    return { ...summary, templateId: id, reviewStatus: reviewed.reviewStatus, submittedForHumanReview: false, feedback };
-  }
-  await call(token, 'PUT', `/api/workflows/${id}`, { ...payload, price: null, purchaseUrl: null });
-  const final = await call(token, 'GET', `/api/workflows/my/${id}`);
-  return { ...summary, templateId: id, reviewStatus: final.reviewStatus, submittedForHumanReview: true, feedback };
+  return finishSubmission(token, payload, reviewed, { ...summary, templateId: id });
+}
+
+export async function resume(token, slug, templateId, { dryRun = false } = {}) {
+  const { payload, errors } = buildSubmission(slug);
+  if (errors.length) throw new Error(`${slug}: ${errors.join('; ')}`);
+  const item = await call(token, 'GET', `/api/workflows/my/${templateId}`);
+  if (item.name !== payload.name) throw new Error(`template ${templateId} does not match the title for ${slug}`);
+  const summary = { slug, templateId, name: payload.name };
+  if (dryRun) return { ...summary, dryRun: true, reviewStatus: item.reviewStatus };
+  return finishSubmission(token, payload, item, summary);
 }
 
 export async function resubmit(token, slug, templateId, { dryRun = false } = {}) {
@@ -215,8 +248,8 @@ export async function main(argv = process.argv.slice(2)) {
   const token = process.env.N8N_CREATOR_TOKEN;
   const info = tokenInfo(token);
   const [, , third] = positional;
-  if (!['status', 'submit', 'feedback', 'resubmit'].includes(command) || (command !== 'status' && !arg) || (command === 'resubmit' && !/^\d+$/.test(third ?? ''))) {
-    console.error('Usage: node scripts/creator-portal.mjs status [--json] | submit <slug> --issue APIA-N --approval <cardId> [--dry-run] | feedback <templateId> | resubmit <slug> <templateId> --issue APIA-N --approval <cardId> [--dry-run]');
+  if (!['status', 'submit', 'feedback', 'resume', 'resubmit'].includes(command) || (command !== 'status' && !arg) || (['resume', 'resubmit'].includes(command) && !/^\d+$/.test(third ?? ''))) {
+    console.error('Usage: node scripts/creator-portal.mjs status [--json] | submit <slug> --issue APIA-N --approval <cardId> [--dry-run] | feedback <templateId> | resume|resubmit <slug> <templateId> --issue APIA-N --approval <cardId> [--dry-run]');
     return 2;
   }
   if (!info.ok) throw new SessionError(info.reason);
@@ -240,7 +273,9 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const dryRun = argv.includes('--dry-run');
   if (!dryRun) await requireApproval(argv, arg);
-  const result = command === 'resubmit' ? await resubmit(token, arg, Number(third), { dryRun }) : await submit(token, arg, { dryRun });
+  const result = command === 'resume' ? await resume(token, arg, Number(third), { dryRun })
+    : command === 'resubmit' ? await resubmit(token, arg, Number(third), { dryRun })
+      : await submit(token, arg, { dryRun });
   console.log(JSON.stringify(result, null, 2));
   return 0;
 }

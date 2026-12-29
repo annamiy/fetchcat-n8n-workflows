@@ -15,7 +15,7 @@ This n8n template uses [fetch_cat/google-maps-places-scraper](https://apify.com/
 
 1. Import `workflow.json` into n8n.
 2. Open `1. Configure This Workflow` and replace the example search values.
-3. In Apify, create an API token. In n8n create **HTTP Header Auth** with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`, then select it in both Apify HTTP Request nodes.
+3. In Apify, create an API token. In n8n create **HTTP Header Auth** with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`, then select it in each Apify HTTP Request node, including each status poll.
 5. Create or copy a Google Sheet with a `Enriched leads` tab and these headers: Observed at, Item, Source, Metric, Status, Insight, Recommended action, Link, Item key. Select it in the Google Sheets node.
 6. Connect Slack and choose the destination channel or chat.
 7. Run manually twice. Verify the first run delivers results and the second sends nothing for identical item states.

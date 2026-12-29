@@ -9,7 +9,7 @@ Each post becomes one row with the channel, public subscriber count, post date a
 1. Import `workflow.json` into n8n.
 2. Open `1. Enter Telegram Channels` and enter public handles on separate lines, without `@` or `t.me` URLs.
 3. Set `Maximum Posts Per Channel` from 1 to 100 and `Maximum Posts Per Run` from 1 to 500. The defaults are 10 and 20.
-4. Create an n8n HTTP Header Auth credential with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it in both Apify HTTP Request nodes.
+4. Create an n8n HTTP Header Auth credential with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it in every Apify HTTP Request node, including the status poll.
 5. Make a copy of the provided Google Sheets template. Connect a Google Sheets OAuth credential and select the copied spreadsheet and its `Telegram Posts` tab in `3. Save Posts to Google Sheets`.
 6. Run manually. Check that dates are real spreadsheet date-time values, links open the source posts, and a second run updates existing rows instead of duplicating them.
 7. Publish the workflow only when you want the daily schedule to start.

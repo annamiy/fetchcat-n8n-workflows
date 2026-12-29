@@ -98,6 +98,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -107,7 +111,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -159,7 +163,10 @@
       "position": [
         -576,
         192
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -417,7 +424,7 @@
       "parameters": {
         "width": 480,
         "height": 900,
-        "content": "## Export TikTok Profiles to Google Sheets\n\nCollect current public TikTok profile data with `fetch_cat/tiktok-profile-scraper` and save one clean, sortable row per creator. This workflow works on n8n Cloud or self-hosted n8n, uses built-in nodes, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or every day at 09:00 and reads handles or full TikTok profile URLs from one editable Set node.\n2. Validates and deduplicates the list before spending Actor credits.\n3. Runs the FetchCat TikTok Profile Scraper once for the complete batch.\n4. Converts public metrics and account signals into human-readable columns.\n5. Updates Google Sheets by TikTok handle, so reruns refresh existing rows instead of creating duplicates.\n\n### Setup\n\n- [ ] [Open the public spreadsheet template](https://docs.google.com/spreadsheets/d/11sXzrv9g7rECryFt6HkWcXQxh7hpyHteuRT-cxcQZrE/edit?usp=drive_link), choose File > Make a copy, and save the copy in your Google Drive.\n- [ ] Paste up to 500 handles or profile URLs into 1. Enter TikTok Profiles.\n- [ ] Create an Apify HTTP Header Auth credential and select it in both FetchCat request nodes.\n- [ ] Connect Google Sheets and select your copied spreadsheet and its TikTok Profiles tab in 3. Save Profiles to Google Sheets.\n- [ ] Run manually and inspect the resulting profile table, then publish the workflow to enable the daily schedule.\n\nRecent videos are intentionally disabled because TikTok does not expose them consistently.",
+        "content": "## Export TikTok Profiles to Google Sheets\n\nCollect current public TikTok profile data with `fetch_cat/tiktok-profile-scraper` and save one clean, sortable row per creator. This workflow works on n8n Cloud or self-hosted n8n, uses built-in nodes, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or every day at 09:00 and reads handles or full TikTok profile URLs from one editable Set node.\n2. Validates and deduplicates the list before spending Actor credits.\n3. Runs the FetchCat TikTok Profile Scraper once for the complete batch.\n4. Converts public metrics and account signals into human-readable columns.\n5. Updates Google Sheets by TikTok handle, so reruns refresh existing rows instead of creating duplicates.\n\n### Setup\n\n- [ ] [Open the public spreadsheet template](https://docs.google.com/spreadsheets/d/11sXzrv9g7rECryFt6HkWcXQxh7hpyHteuRT-cxcQZrE/edit?usp=drive_link), choose File > Make a copy, and save the copy in your Google Drive.\n- [ ] Paste up to 500 handles or profile URLs into 1. Enter TikTok Profiles.\n- [ ] Create an Apify HTTP Header Auth credential and select it in each Apify request node, including the status poll.\n- [ ] Connect Google Sheets and select your copied spreadsheet and its TikTok Profiles tab in 3. Save Profiles to Google Sheets.\n- [ ] Run manually and inspect the resulting profile table, then publish the workflow to enable the daily schedule.\n\nRecent videos are intentionally disabled because TikTok does not expose them consistently.",
         "color": 1
       },
       "id": "60000000-0000-0000-4000-8000-000000000020",
@@ -492,6 +499,104 @@
         -384,
         -48
       ]
+    },
+    {
+      "id": "60000000-0000-0000-4000-8000-000000010036",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -864,
+        624
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "60000000-0000-0000-4000-8000-000000010033",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -816,
+        832
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "60000000-0000-0000-4000-8000-000000010034",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -576,
+        832
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "60000000-0000-0000-4000-8000-000000010032",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "60000000-0000-0000-4000-8000-000000010035",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -576,
+        1032
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -543,7 +648,7 @@
       "main": [
         [
           {
-            "node": "Download TikTok Profile Results",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -566,6 +671,46 @@
         [
           {
             "node": "3. Save Profiles to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Download TikTok Profile Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

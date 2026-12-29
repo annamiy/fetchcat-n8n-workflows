@@ -104,6 +104,10 @@
           "parameters": [
             {
               "name": "waitForFinish",
+              "value": "60"
+            },
+            {
+              "name": "timeout",
               "value": "300"
             }
           ]
@@ -113,7 +117,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json.actorInput }}",
         "options": {
-          "timeout": 310000,
+          "timeout": 75000,
           "response": {
             "response": {
               "responseFormat": "json"
@@ -165,7 +169,10 @@
       "position": [
         -336,
         80
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
@@ -373,7 +380,7 @@
       "parameters": {
         "width": 480,
         "height": 920,
-        "content": "## Export Telegram Channel Posts to Google Sheets\n\nCollect public Telegram channel posts with fetch_cat/telegram-channel-posts-scraper and keep one clean, sortable row per post in Google Sheets. This workflow works on n8n Cloud or self-hosted n8n, uses only built-in nodes, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or every day at 09:00.\n2. Reads one or more public channel handles and configurable post limits.\n3. Runs the Apify Actor once for the complete channel batch.\n4. Converts dates, links, engagement, media counts, and post text into human-readable columns.\n5. Updates Google Sheets by a stable channel-and-post key, so reruns refresh existing rows without creating duplicates.\n\n### Setup\n\n- [ ] Enter public channel handles without t.me URLs.\n- [ ] Choose maximum posts per channel and per workflow run.\n- [ ] Create an Apify HTTP Header Auth credential and select it in both HTTP Request nodes.\n- [ ] Copy the provided spreadsheet template, connect Google Sheets, and select its Telegram Posts tab.\n- [ ] Run manually, inspect the rows, and publish only when you are ready to enable the daily schedule.\n\nOnly public posts are collected. The workflow does not join channels, send messages, or access private Telegram data.",
+        "content": "## Export Telegram Channel Posts to Google Sheets\n\nCollect public Telegram channel posts with fetch_cat/telegram-channel-posts-scraper and keep one clean, sortable row per post in Google Sheets. This workflow works on n8n Cloud or self-hosted n8n, uses only built-in nodes, and does not require OpenAI.\n\n### How it works\n\n1. Starts manually or every day at 09:00.\n2. Reads one or more public channel handles and configurable post limits.\n3. Runs the Apify Actor once for the complete channel batch.\n4. Converts dates, links, engagement, media counts, and post text into human-readable columns.\n5. Updates Google Sheets by a stable channel-and-post key, so reruns refresh existing rows without creating duplicates.\n\n### Setup\n\n- [ ] Enter public channel handles without t.me URLs.\n- [ ] Choose maximum posts per channel and per workflow run.\n- [ ] Create an Apify HTTP Header Auth credential and select it in each Apify request node, including the status poll.\n- [ ] Copy the provided spreadsheet template, connect Google Sheets, and select its Telegram Posts tab.\n- [ ] Run manually, inspect the rows, and publish only when you are ready to enable the daily schedule.\n\nOnly public posts are collected. The workflow does not join channels, send messages, or access private Telegram data.",
         "color": 1
       },
       "id": "70000000-0000-0000-4000-8000-000000000020",
@@ -432,6 +439,104 @@
         -352,
         -144
       ]
+    },
+    {
+      "id": "70000000-0000-0000-4000-8000-000000010044",
+      "name": "Wait for Apify completion",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        524
+      ],
+      "parameters": {
+        "width": 432,
+        "height": 528,
+        "color": 7,
+        "content": "## Wait for Apify completion\n\nUse the same Apify credential in the poll. Only a successful Actor run goes to the dataset. Polling retries reads, without starting another run."
+      }
+    },
+    {
+      "id": "70000000-0000-0000-4000-8000-000000010041",
+      "name": "Validate Apify run status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        732
+      ],
+      "parameters": {
+        "jsCode": "const run = $input.first().json.data;\nconst id = run?.id;\nif (typeof id !== 'string' || !/^[a-zA-Z0-9]+$/.test(id)) {\n  throw new Error('Apify did not return a valid run ID.');\n}\nif (run.status === 'SUCCEEDED') {\n  if (typeof run.defaultDatasetId !== 'string' || !/^[a-zA-Z0-9]+$/.test(run.defaultDatasetId)) {\n    throw new Error('Apify run ' + id + ' succeeded without a valid dataset ID.');\n  }\n} else {\n  if (!['READY', 'RUNNING'].includes(run.status)) {\n    throw new Error('Apify run ' + id + ' returned status ' + (run.status ?? 'unknown') + '. Check the run in Apify.');\n  }\n  const started = Date.parse(run.startedAt ?? run.createdAt);\n  if (!Number.isFinite(started) || Date.now() - started >= 300000) {\n    throw new Error('Apify run ' + id + ' has no usable start time or is still running after five minutes. Check the existing run in Apify before starting another.');\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "70000000-0000-0000-4000-8000-000000010042",
+      "name": "Apify run succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -336,
+        732
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "70000000-0000-0000-4000-8000-000000010040",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "70000000-0000-0000-4000-8000-000000010043",
+      "name": "Poll Apify run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -336,
+        932
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.data.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "waitForFinish",
+              "value": "30"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -483,7 +588,7 @@
       "main": [
         [
           {
-            "node": "Download Telegram Post Results",
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }
@@ -506,6 +611,46 @@
         [
           {
             "node": "3. Save Posts to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Apify run status": {
+      "main": [
+        [
+          {
+            "node": "Apify run succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify run succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Download Telegram Post Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Poll Apify run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Apify run": {
+      "main": [
+        [
+          {
+            "node": "Validate Apify run status",
             "type": "main",
             "index": 0
           }

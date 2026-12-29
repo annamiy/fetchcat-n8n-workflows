@@ -332,7 +332,7 @@ Collect public Telegram channel posts with ${ACTOR_SLUG} and keep one clean, sor
 
 - [ ] Enter public channel handles without t.me URLs.
 - [ ] Choose maximum posts per channel and per workflow run.
-- [ ] Create an Apify HTTP Header Auth credential and select it in both HTTP Request nodes.
+- [ ] Create an Apify HTTP Header Auth credential and select it in each Apify request node, including the status poll.
 - [ ] Copy the provided spreadsheet template, connect Google Sheets, and select its Telegram Posts tab.
 - [ ] Run manually, inspect the rows, and publish only when you are ready to enable the daily schedule.
 

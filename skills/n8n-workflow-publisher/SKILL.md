@@ -62,8 +62,8 @@ for the exact full commit SHA.
      node scripts/creator-portal.mjs submit <slug> --issue APIA-N --approval <card id>
      ```
 
-     It posts the template (n8n's AI review takes up to about 5 minutes), then
-     sends it to human review, and prints `templateId`, `reviewStatus` and the
+     It posts the template and waits up to about five minutes for AI review. It
+     sends it to human review only after the AI stage clears and prints `templateId`, `reviewStatus` and the
      AI scores. Submitting accepts the portal's terms on Anna's behalf, as the
      portal's checkbox does. Never sign in, create an account or handle her
      password.
@@ -72,7 +72,12 @@ for the exact full commit SHA.
      - Exit 3 (no token, expired or refused): comment it and create one card,
        `--question "Save a fresh n8n.io creator token for <slug>, or submit it yourself?"`
        with `--option token:"Token saved" --option submitted:"I submitted it"`.
-     - `reviewStatus: changes_needed`: comment the feedback
+     - `resumeExisting: true`: keep the same issue and portal ID. Recheck
+       portal status once at the next review pass. If the AI result has arrived,
+       use `resume <slug> <id> --issue APIA-N --approval <card id>` for the
+       unchanged, approved package. If the status is still stuck, retain the
+       portal ID and evidence with the issue. Reconcile before another request.
+     - `changes_needed`, `rejected`, or a negative AI decision: comment the feedback
        (`node scripts/creator-portal.mjs feedback <id>`) and hand the issue to
        Developer. A resubmission after the fix needs a new "Submit it" card
        (`resubmit <slug> <id> --issue APIA-N --approval <new card id>`).

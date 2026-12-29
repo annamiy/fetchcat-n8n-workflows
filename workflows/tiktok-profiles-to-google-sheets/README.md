@@ -22,7 +22,7 @@ and Google Sheets nodes, and does not require OpenAI or an n8n community node.
 4. Set `Maximum Profiles Per Run` from 1 through 500. The default public
    template uses 25.
 5. Create an HTTP Header Auth credential with header `Authorization` and value
-   `Bearer YOUR_APIFY_TOKEN`. Select it in both FetchCat HTTP Request nodes.
+   `Bearer YOUR_APIFY_TOKEN`. Select it in each Apify request node, including the status poll.
 6. Connect Google Sheets in `3. Save Profiles to Google Sheets`, then select
    your copied spreadsheet and its `TikTok Profiles` tab.
 7. Run the workflow manually and confirm that it updates your copied sheet.

@@ -26,7 +26,7 @@ choose **File > Make a copy**, and save your private copy in Google Drive. Its
 `TikTok Profiles` tab already contains the required columns and formatting.
 
 Create an n8n HTTP Header Auth credential with header `Authorization` and value
-`Bearer YOUR_APIFY_TOKEN`, then select it in both FetchCat request nodes.
+`Bearer YOUR_APIFY_TOKEN`, then select it in each Apify request node, including the status poll.
 Connect Google Sheets, select your copied spreadsheet and its `TikTok Profiles`
 tab, and replace the example handles in `1. Enter TikTok Profiles`. Test
 manually, then publish the workflow to enable the daily schedule.
