@@ -83,7 +83,7 @@ assert.deepEqual(evalCode(appSlug, normalize, [{}], { 'Download Actor Results': 
 
 const mapsSlug = 'google-maps-lead-enrichment';
 const place = { title: 'Example shop', googleMapsUrl: 'https://maps.google.com/?cid=123' };
-const unlinked = { 'Download Actor Results': [place] };
+const unlinked = { 'Keep Unseen Places for Enrichment': [place] };
 const [enrichment] = evalCode(mapsSlug, 'Build Secondary Actor Input', [place], unlinked);
 assert.deepEqual(enrichment.json.actorInput.domains, []);
 assert.equal(evalCode(mapsSlug, normalize, [enrichment.json], unlinked)[0].json.status, 'No website');
@@ -93,3 +93,32 @@ const render = new Function('$json', 'return (' + telegram.parameters.text.slice
 assert.equal(render({ notification: 'A & B < 10 > 3' }), 'A &amp; B &lt; 10 &gt; 3');
 assert.equal(render({ notification: 'a'.repeat(5000) }).length, 3900);
 console.log('Schema drift, duplicate states, empty results and Telegram escaping tests passed.');
+
+const linkedSlug = 'linkedin-job-match-digest';
+const linkedinConfig = { keywords: 'workflow automation', candidateProfile: 'An experienced workflow engineer.' };
+const linkedinRows = [
+  { itemKey: '100002003' }, { itemKey: '100002003' }, { itemKey: '100002004' }, { itemKey: 'bad ID' }
+];
+const linkedinDependencies = { '1. Set Your Job Search': [linkedinConfig] };
+const [linkedInput] = evalCode(linkedSlug, 'Build Actor Input', linkedinRows, linkedinDependencies);
+assert.deepEqual(linkedInput.json.actorInput.excludeJobIds, ['100002003', '100002004']);
+assert.deepEqual(evalCode(linkedSlug, 'Build Actor Input', [{}], linkedinDependencies)[0].json.actorInput.excludeJobIds, []);
+
+const deliveredPlace = { title: 'Old shop', googleMapsUrl: 'https://maps.google.com/?cid=456', website: 'https://old-shop.example' };
+const newPlace = { title: 'New shop', googleMapsUrl: 'https://maps.google.com/?cid=789', website: 'https://new-shop.example' };
+const places = [place, deliveredPlace, newPlace, newPlace];
+const candidates = evalCode(mapsSlug, 'Prepare Unique Place Keys', places).map(({ json }) => json);
+const delivered = new Set([deliveredPlace.googleMapsUrl]);
+const unseen = candidates.filter((row) => !delivered.has(row.itemKey));
+assert.equal(candidates.length, 3);
+assert.deepEqual(unseen.map(({ itemKey }) => itemKey), [place.googleMapsUrl, newPlace.googleMapsUrl]);
+assert.deepEqual(evalCode(mapsSlug, 'Build Secondary Actor Input', unseen)[0].json.actorInput.domains, [newPlace.website]);
+
+const contact = {
+  domain: 'new-shop.example',
+  emails: [{ normalizedEmail: 'info@example.invalid' }, { email: 'info@example.invalid' }],
+  phones: [{ phoneE164: '+12025550100' }, { phoneRaw: '202-555-0101' }]
+};
+const [result] = evalCode(mapsSlug, normalize, [contact], { 'Keep Unseen Places for Enrichment': [newPlace] });
+assert.equal(result.json.summary, 'info@example.invalid | +12025550100, 202-555-0101 | https://new-shop.example');
+console.log('Replay preserved two unseen places, skipped one already delivered website, and recovered real-shaped contact fields.');

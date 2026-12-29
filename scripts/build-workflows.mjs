@@ -329,9 +329,16 @@ const linkedInNodes = [
     ] },
     options: {}
   }),
+  { ...node('10000000-', 38, 'Read Recent Delivered Job IDs', 'n8n-nodes-base.dataTable', 1.1, [-560, 0], {
+    resource: 'row', operation: 'get', dataTableId: dataTable('FetchCat Delivery Ledger'),
+    matchType: 'allConditions', filters: { conditions: [
+      { keyName: 'workflowSlug', condition: 'eq', keyValue: 'linkedin-job-match-digest' }
+    ] },
+    returnAll: false, limit: 1000, orderBy: true, orderByColumn: 'deliveredAt', orderByDirection: 'DESC'
+  }), alwaysOutputData: true },
   node('10000000-', 4, 'Build Actor Input', 'n8n-nodes-base.code', 2, [-80, 0], {
-    jsCode: String.raw`const config = $input.first()?.json;
-if (!config) throw new Error('Configure the 1. Set Your Job Search node.');
+    jsCode: String.raw`const config = $('1. Set Your Job Search').first().json;
+const excludeJobIds = [...new Set($input.all().map(({ json }) => String(json.itemKey ?? '')).filter((id) => /^[1-9][0-9]{0,19}$/.test(id)))];
 const keywords = String(config.keywords || '').split(',').map((value) => value.trim()).filter(Boolean);
 if (keywords.length === 0) throw new Error('Configure at least one comma-separated job keyword.');
 const candidateProfile = String(config.candidateProfile || '').trim();
@@ -344,7 +351,8 @@ return [{ json: { config: { candidateProfile, minimumScore }, actorInput: {
   maxItems,
   includeDetails: true,
   datePosted: 'past24h',
-  sortBy: 'recent'
+  sortBy: 'recent',
+  excludeJobIds
 } } }];`
   }),
   node('10000000-', 5, '2. Find Recent LinkedIn Jobs', 'n8n-nodes-base.httpRequest', 4.3, [160, 0], {
@@ -490,7 +498,7 @@ return [{ json: {
 ### How it works
 
 1. Starts manually or every day at noon and creates the delivery ledger if needed.
-2. Runs FetchCat LinkedIn Jobs Scraper for up to 10 jobs posted in the past 24 hours.
+2. Runs FetchCat LinkedIn Jobs Scraper for up to 10 jobs posted in the past 24 hours, filtering out IDs from recent delivery history at the source.
 3. Skips previously delivered LinkedIn job IDs and scores the remaining jobs in one OpenAI request.
 4. Saves qualified matches to Google Sheets and sends the five strongest matches to Slack.
 5. Records IDs only after both destinations succeed, keeping failed deliveries retryable.
@@ -523,7 +531,8 @@ const linkedInWorkflow = workflow(
     ['Manual Trigger', 'Ensure Delivery Ledger'],
     ['Daily Schedule', 'Ensure Delivery Ledger'],
     ['Ensure Delivery Ledger', '1. Set Your Job Search'],
-    ['1. Set Your Job Search', 'Build Actor Input'],
+    ['1. Set Your Job Search', 'Read Recent Delivered Job IDs'],
+    ['Read Recent Delivered Job IDs', 'Build Actor Input'],
     ['Build Actor Input', '2. Find Recent LinkedIn Jobs'],
     ['2. Find Recent LinkedIn Jobs', 'Get LinkedIn Job Results'],
     ['Get LinkedIn Job Results', 'Normalize and Cap Jobs'],
