@@ -6,7 +6,7 @@ The workflow is designed for competitor monitoring, product announcements, marke
 
 ## Setup
 
-1. Import `workflow.json` into n8n.
+1. Import `workflow.json` into an n8n project where you can create and write Data Tables. The first manual run creates `FetchCat Delivery Ledger` in that project before contacting Apify.
 2. Open `1. Configure Channel Intelligence` and set public channel handles, the intelligence goal, minimum score, post limits, and digest limit.
 3. Create an HTTP Header Auth credential with header `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it in every Apify HTTP Request node, including the status poll.
 4. Connect OpenAI in `3. Analyze Telegram Posts in One Batch`. The workflow pins `gpt-5.4-mini` and sends one request per non-empty batch, not one request per post.

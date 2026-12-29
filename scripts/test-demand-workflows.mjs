@@ -104,6 +104,18 @@ const [linkedInput] = evalCode(linkedSlug, 'Build Actor Input', linkedinRows, li
 assert.deepEqual(linkedInput.json.actorInput.excludeJobIds, ['100002003', '100002004']);
 assert.deepEqual(evalCode(linkedSlug, 'Build Actor Input', [{}], linkedinDependencies)[0].json.actorInput.excludeJobIds, []);
 
+const duplicateJob = { jobId: '100002003', title: 'Workflow Engineer', jobUrl: 'https://www.linkedin.com/jobs/view/100002003' };
+const newJob = { ...duplicateJob, jobId: '100002006', jobUrl: 'https://www.linkedin.com/jobs/view/100002006' };
+const uniqueJobs = evalCode(linkedSlug, 'Normalize and Cap Jobs', Array(10).fill(duplicateJob).concat(newJob));
+assert.deepEqual(uniqueJobs.map(({ json }) => json.jobId), [duplicateJob.jobId, newJob.jobId]);
+const screenedJobKeys = evalCode(linkedSlug, 'Prepare Delivery Ledger', [{}], {
+  'Validate Job Batch': [{ allKeys: [duplicateJob.jobId], qualifiedJobs: [] }]
+});
+assert.equal(screenedJobKeys[0].json.destination, 'screened-without-match');
+const linkedin = readJson(workflowPath(linkedSlug));
+assert.equal(linkedin.connections['Has Qualified Jobs'].main[1][0].node, 'Prepare Delivery Ledger');
+assert.equal(linkedin.nodes.find(({ name }) => name === 'Commit Delivered Jobs').parameters.operation, 'upsert');
+
 const deliveredPlace = { title: 'Old shop', googleMapsUrl: 'https://maps.google.com/?cid=456', website: 'https://old-shop.example' };
 const newPlace = { title: 'New shop', googleMapsUrl: 'https://maps.google.com/?cid=789', website: 'https://new-shop.example' };
 const places = [place, deliveredPlace, newPlace, newPlace];

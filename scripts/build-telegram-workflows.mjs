@@ -126,11 +126,16 @@ function ledgerCheckParameters() {
   };
 }
 
-function ledgerInsertParameters() {
+function ledgerUpsertParameters() {
   return {
     resource: 'row',
-    operation: 'insert',
+    operation: 'upsert',
     dataTableId: dataTable('FetchCat Delivery Ledger'),
+    matchType: 'allConditions',
+    filters: { conditions: [
+      { keyName: 'workflowSlug', condition: 'eq', keyValue: 'telegram-channel-intelligence-monitor' },
+      { keyName: 'itemKey', condition: 'eq', keyValue: '={{ $json.itemKey }}' }
+    ] },
     columns: {
       mappingMode: 'defineBelow',
       matchingColumns: [],
@@ -201,7 +206,7 @@ const postFields = [
   { name: 'Links' }
 ];
 
-const normalizePostsCode = String.raw`
+const normalizePostsCode = (allowEmpty = false) => String.raw`
 const config = $('Validate Channels and Build Actor Input').first().json;
 const payloads = $input.all().flatMap((item) => {
   let value = item.json?.data ?? item.json;
@@ -253,7 +258,9 @@ for (const post of payloads) {
   } });
   if (rows.length >= config.maximumPostsPerRun) break;
 }
-if (rows.length === 0) throw new Error('No public Telegram posts were returned. Check the channel handles and date window.');
+${allowEmpty
+    ? "if (rows.length === 0 && payloads.length > 0) throw new Error('Apify returned Telegram post rows without valid channel and post IDs.');"
+    : "if (rows.length === 0) throw new Error('No public Telegram posts were returned. Check the channel handles and date window.');"}
 return rows;`;
 
 const simpleNodes = [
@@ -286,7 +293,7 @@ return [{ json: {
   }),
   node('70000000-', 5, '2. Run Telegram Channel Posts Scraper', 'n8n-nodes-base.httpRequest', 4.3, [-576, 80], actorRunParameters()),
   node('70000000-', 6, 'Download Telegram Post Results', 'n8n-nodes-base.httpRequest', 4.3, [-336, 80], actorDatasetParameters('={{ $("Validate Channels and Build Actor Input").first().json.maximumPostsPerRun }}')),
-  node('70000000-', 7, 'Prepare Human-Readable Post Rows', 'n8n-nodes-base.code', 2, [-96, 80], { jsCode: normalizePostsCode }),
+  node('70000000-', 7, 'Prepare Human-Readable Post Rows', 'n8n-nodes-base.code', 2, [-96, 80], { jsCode: normalizePostsCode() }),
   node('70000000-', 8, '3. Save Posts to Google Sheets', 'n8n-nodes-base.googleSheets', 4.7, [144, 80], {
     operation: 'appendOrUpdate',
     ...sheetRef('Telegram Posts'),
@@ -434,7 +441,7 @@ return [{ json: {
   }),
   node('71000000-', 6, '2. Run Telegram Channel Posts Scraper', 'n8n-nodes-base.httpRequest', 4.3, [-1200, 80], actorRunParameters()),
   node('71000000-', 7, 'Download Telegram Post Results', 'n8n-nodes-base.httpRequest', 4.3, [-960, 80], actorDatasetParameters('={{ $("Validate Channels and Build Actor Input").first().json.maximumPostsPerRun }}')),
-  node('71000000-', 8, 'Normalize Public Telegram Posts', 'n8n-nodes-base.code', 2, [-720, 80], { jsCode: normalizePostsCode }),
+  node('71000000-', 8, 'Normalize Public Telegram Posts', 'n8n-nodes-base.code', 2, [-720, 80], { jsCode: normalizePostsCode(true) }),
   node('71000000-', 9, 'Keep Undelivered Posts', 'n8n-nodes-base.dataTable', 1.1, [-480, 80], ledgerCheckParameters()),
   node('71000000-', 10, 'Build One Intelligence Batch', 'n8n-nodes-base.code', 2, [-240, 80], {
     jsCode: String.raw`const posts = $input.all().map((item) => item.json);
@@ -542,7 +549,7 @@ return [{ json: { telegramMessage: '<b>Telegram channel intelligence</b>\n\n' + 
   node('71000000-', 18, 'Prepare Delivered Post Keys', 'n8n-nodes-base.code', 2, [1680, 80], {
     jsCode: String.raw`return $('Validate Intelligence Results').first().json.allKeys.map((itemKey) => ({ json: { itemKey } }));`
   }),
-  node('71000000-', 19, 'Commit Delivered Posts', 'n8n-nodes-base.dataTable', 1.1, [1920, 80], ledgerInsertParameters()),
+  node('71000000-', 19, 'Commit Delivered Posts', 'n8n-nodes-base.dataTable', 1.1, [1920, 80], ledgerUpsertParameters()),
   { ...node('71000000-', 20, 'Intelligence Monitor Complete', 'n8n-nodes-base.code', 2, [2160, 80], {
     jsCode: String.raw`const result = $('Validate Intelligence Results').first().json;
 return [{ json: { status: 'complete', postsEvaluated: result.allKeys.length, relevantPosts: result.qualifiedPosts.length, telegramAlertSent: result.qualifiedPosts.length > 0 } }];`
@@ -562,8 +569,9 @@ Turn public Telegram channel posts into a focused intelligence feed with ${ACTOR
 
 ### Setup
 
+- [ ] Use a project where you can create and write Data Tables. The first manual run creates FetchCat Delivery Ledger.
 - [ ] Enter public channel handles and describe the business questions that matter.
-- [ ] Connect Apify HTTP Header Auth in both request nodes.
+- [ ] Connect Apify HTTP Header Auth in every Apify request node, including the status poll.
 - [ ] Connect OpenAI and keep the pinned low-cost model.
 - [ ] Copy the spreadsheet template and select its Telegram Intelligence tab.
 - [ ] Create a Telegram bot with BotFather, connect it, and enter the destination chat ID.
