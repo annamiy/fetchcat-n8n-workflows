@@ -91,6 +91,11 @@ const unchanged = compare([{
 }]);
 assert.equal(unchanged.shouldAlert, false);
 assert.equal(unchanged.rows[0].changeStatus, 'No material change');
+assert.equal(unchanged.rows[0].snapshotKey, baseline.rows[0].snapshotKey, 'a saved dataset replay keeps the same history key');
+const history = monitor.nodes.find((entry) => entry.name === '4. Save Snapshot History');
+assert.equal(history.parameters.operation, 'appendOrUpdate');
+assert.deepEqual(history.parameters.columns.matchingColumns, ['Snapshot key']);
+assert.equal(history.parameters.columns.value['Snapshot key'], '={{ $json.snapshotKey }}');
 
 const alertConnections = monitor.connections['Has Baseline or Meaningful Changes'].main;
 assert.equal(monitor.nodes.find((entry) => entry.name === 'Compare Growth and Qualification').executeOnce, undefined);

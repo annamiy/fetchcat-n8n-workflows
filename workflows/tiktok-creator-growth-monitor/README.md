@@ -3,7 +3,7 @@
 Monitors a reusable TikTok creator or competitor watchlist with the
 [FetchCat TikTok Profile Scraper](https://apify.com/fetch_cat/tiktok-profile-scraper)
 (`fetch_cat/tiktok-profile-scraper`). It compares current profile totals with
-the last successful snapshot, appends historical rows, updates a current table,
+the last successful snapshot, saves one row per dated snapshot, updates a current table,
 and sends a readable Telegram baseline or meaningful-change digest.
 
 The workflow runs every Monday at 09:00 by default and also includes a manual
@@ -70,7 +70,7 @@ Snapshot key | Snapshot at | Label | Profile | TikTok handle | Name | Followers 
 
 An alert is sent when a creator has no previous snapshot, reaches the configured
 follower gain or percentage threshold, declines by at least the percentage
-threshold, or changes qualification. Quiet runs still append history and update
+threshold, or changes qualification. Quiet runs still save history and update
 current metrics.
 
 The Telegram digest includes clickable profiles, labels, follower totals and
